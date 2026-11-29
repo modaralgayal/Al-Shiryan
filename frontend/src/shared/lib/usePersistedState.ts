@@ -21,20 +21,6 @@ function readDraft<T>(key: string, fallback: T): T {
   }
 }
 
-/** True when any draft whose key starts with `prefix` has been saved in this session. */
-export function hasDraft(prefix: string): boolean {
-  try {
-    const s = storage();
-    if (!s) return false;
-    for (let i = 0; i < s.length; i++) {
-      if (s.key(i)?.startsWith(PREFIX + prefix)) return true;
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
 /** Removes every saved draft whose key starts with `prefix` (use '' to remove all). */
 export function clearDrafts(prefix: string): void {
   try {

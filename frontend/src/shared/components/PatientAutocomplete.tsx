@@ -52,7 +52,7 @@ export function PatientAutocomplete({
               >
                 <span className="font-medium">{p.name}</span>{' '}
                 <span className="text-slate-500">({p.patientId})</span>
-                <span className="ml-2 text-xs text-slate-400">
+                <span className="ms-2 text-xs text-slate-400">
                   {p.age} · {p.gender}
                 </span>
               </button>

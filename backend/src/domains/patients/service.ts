@@ -1,38 +1,73 @@
 import { db } from '../../db/client';
-import { patients } from '../../db/schema';
-import { eq, ilike, and, isNull, desc } from 'drizzle-orm';
+import { patients, type PatientSections } from '../../db/schema';
+import { eq, ilike, or, and, isNull, desc } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
-import type { PatientCreate, PatientUpdate } from '@aorta-iq/shared';
-import type { PatientSections } from '../../db/schema';
+import {
+  ageFromDateOfBirth,
+  ehrSectionsSchema,
+  type PatientCreate,
+  type PatientUpdate,
+  type Patient,
+} from '@aorta-iq/shared';
+import { makePatientCode } from './codes';
 
-// The contract stores all §2–§10 section data in one JSONB column. The public
-// create/update schemas flatten those fields to the top level, so we re-nest them
-// here before persisting (only including fields the caller actually sent).
+type PatientRow = typeof patients.$inferSelect;
+
+/** Keys of the clinical sections that live in the JSONB `sections` column. */
 const SECTION_KEYS = [
   'medicalHistory',
-  'medications',
+  'encounters',
   'allergies',
-  'vitalSigns',
+  'currentMedications',
   'labTests',
   'radiology',
-  'visits',
   'documents',
 ] as const;
 
-function extractSections(input: Partial<PatientCreate>): Partial<PatientSections> {
+function extractSections(input: Partial<PatientCreate>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const k of SECTION_KEYS) {
     if (input[k] !== undefined) out[k] = input[k];
   }
-  return out as Partial<PatientSections>;
+  return out;
 }
 
-/** Human-facing patient ID (MRN), e.g. PT-2026-482913. Unique; regenerated on collision. */
-export function makePatientCode(): string {
-  const n = Math.floor(100000 + Math.random() * 900000);
-  return `PT-${new Date().getFullYear()}-${n}`;
+/** Parses stored sections, falling back to empty defaults for unexpected data. */
+function readSections(raw: PatientSections | null | undefined): PatientSections {
+  const parsed = ehrSectionsSchema.safeParse(raw ?? {});
+  return parsed.success ? parsed.data : ehrSectionsSchema.parse({});
 }
 
+/** Public API shape of a patient record. `age` is derived from the date of birth. */
+export function toPatientView(row: PatientRow): Patient {
+  return {
+    id: row.id,
+    patientId: row.patientId,
+    name: row.name,
+    gender: row.gender as Patient['gender'],
+    dateOfBirth: row.dateOfBirth ?? '',
+    contactNumber: row.contactNumber ?? '',
+    age: ageFromDateOfBirth(row.dateOfBirth),
+    ...readSections(row.sections),
+    createdAt: row.createdAt.toISOString(),
+    createdBy: row.createdBy,
+  };
+}
+
+/** Compact row for search results and the patient list (no clinical sections). */
+function toPatientSummary(row: Pick<PatientRow, 'id' | 'patientId' | 'name' | 'gender' | 'dateOfBirth' | 'contactNumber'>) {
+  return {
+    id: row.id,
+    patientId: row.patientId,
+    name: row.name,
+    gender: row.gender,
+    dateOfBirth: row.dateOfBirth ?? '',
+    contactNumber: row.contactNumber ?? '',
+    age: ageFromDateOfBirth(row.dateOfBirth),
+  };
+}
+
+/** Assigns a Patient ID Number that is not already in use (retries on collision). */
 async function assignPatientCode(): Promise<string> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const code = makePatientCode();
@@ -42,69 +77,84 @@ async function assignPatientCode(): Promise<string> {
   throw Object.assign(new Error('patient_code_exhausted'), { statusCode: 500 });
 }
 
-export async function createPatient(input: PatientCreate, createdBy: string) {
+export async function createPatient(input: PatientCreate, createdBy: string): Promise<Patient> {
   const patientCode = await assignPatientCode();
+  const sections = readSections(extractSections(input) as PatientSections);
   const [row] = await db
     .insert(patients)
     .values({
-      name: input.name,
-      age: input.age,
-      gender: input.gender,
       patientId: patientCode,
-      phone: input.phone,
-      emergencyContact: input.emergencyContact,
-      dateOfBirth: input.dateOfBirth ?? null,
-      idNumber: input.idNumber ?? null,
-      weightKg: input.weightKg ?? null,
-      sections: extractSections(input) as PatientSections,
+      name: input.name,
+      gender: input.gender,
+      dateOfBirth: input.dateOfBirth,
+      contactNumber: input.contactNumber,
+      sections,
       createdBy,
     })
     .returning();
   if (!row) throw Object.assign(new Error('insert_failed'), { statusCode: 500 });
   await audit(createdBy, 'patient_create', 'patients', row.id, { patientId: row.patientId });
-  return row;
+  return toPatientView(row);
+}
+
+/** Escapes LIKE wildcards so user search text is matched literally. */
+function escapeLike(s: string): string {
+  return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
 export async function listPatients(opts: { q?: string; limit?: number; offset?: number } = {}) {
   const conds = [isNull(patients.deletedAt)];
-  if (opts.q) conds.push(ilike(patients.name, `%${opts.q}%`));
-  return db
-    .select()
+  if (opts.q) {
+    const pattern = `%${escapeLike(opts.q)}%`;
+    // Search by name OR Patient ID Number. Never by national ID (no longer stored).
+    conds.push(or(ilike(patients.name, pattern), ilike(patients.patientId, pattern))!);
+  }
+  const rows = await db
+    .select({
+      id: patients.id,
+      patientId: patients.patientId,
+      name: patients.name,
+      gender: patients.gender,
+      dateOfBirth: patients.dateOfBirth,
+      contactNumber: patients.contactNumber,
+    })
     .from(patients)
     .where(and(...conds))
     .orderBy(desc(patients.createdAt))
     .limit(opts.limit ?? 50)
     .offset(opts.offset ?? 0);
+  return rows.map(toPatientSummary);
 }
 
-export async function getPatientRow(id: string) {
-  const [row] = await db.select().from(patients).where(eq(patients.id, id)).limit(1);
+export async function getPatientRow(id: string): Promise<PatientRow | undefined> {
+  const [row] = await db
+    .select()
+    .from(patients)
+    .where(and(eq(patients.id, id), isNull(patients.deletedAt)))
+    .limit(1);
   return row;
 }
 
-export async function updatePatient(id: string, input: PatientUpdate, actorId: string) {
+export async function updatePatient(id: string, input: PatientUpdate, actorId: string): Promise<Patient | null> {
   const existing = await getPatientRow(id);
   if (!existing) return null;
-  const mergedSections = {
-    ...(existing.sections ?? {}),
+  const sections = ehrSectionsSchema.parse({
+    ...readSections(existing.sections),
     ...extractSections(input),
-  } as PatientSections;
+  });
   const [row] = await db
     .update(patients)
     .set({
       name: input.name ?? existing.name,
-      age: input.age ?? existing.age,
       gender: input.gender ?? existing.gender,
-      phone: input.phone ?? existing.phone,
-      emergencyContact: input.emergencyContact ?? existing.emergencyContact,
-      dateOfBirth: input.dateOfBirth !== undefined ? input.dateOfBirth : existing.dateOfBirth,
-      idNumber: input.idNumber !== undefined ? input.idNumber : existing.idNumber,
-      weightKg: input.weightKg !== undefined ? input.weightKg : existing.weightKg,
-      sections: mergedSections,
+      dateOfBirth: input.dateOfBirth ?? existing.dateOfBirth,
+      contactNumber: input.contactNumber ?? existing.contactNumber,
+      sections,
+      updatedAt: new Date(),
     })
     .where(eq(patients.id, id))
     .returning();
   if (!row) throw Object.assign(new Error('update_failed'), { statusCode: 500 });
   await audit(actorId, 'patient_update', 'patients', id, { patientId: row.patientId });
-  return row;
+  return toPatientView(row);
 }

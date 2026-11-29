@@ -11,5 +11,5 @@ const firebaseConfig = {
 const hasConfig = Boolean(import.meta.env.VITE_FIREBASE_API_KEY);
 
 /** Null when env vars are absent (e.g. local dev without Firebase creds). */
-export const firebaseApp: FirebaseApp | null = hasConfig ? initializeApp(firebaseConfig) : null;
+const firebaseApp: FirebaseApp | null = hasConfig ? initializeApp(firebaseConfig) : null;
 export const firebaseAuth: Auth | null = hasConfig && firebaseApp ? getAuth(firebaseApp) : null;

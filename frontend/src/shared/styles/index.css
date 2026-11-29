@@ -11,6 +11,6 @@ input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
   outline: none;
-  border-color: #1d4ed8;
-  box-shadow: 0 0 0 3px #dbeafe;
+  border-color: #1434A4;
+  box-shadow: 0 0 0 3px #D6E0F5;
 }

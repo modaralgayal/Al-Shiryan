@@ -12,4 +12,3 @@ export const prescriptionStatusSchema = z.enum(['active', 'partial', 'completed'
 export type PrescriptionStatus = z.infer<typeof prescriptionStatusSchema>;
 
 export const prescriptionItemStatusSchema = z.enum(['pending', 'given']);
-export type PrescriptionItemStatus = z.infer<typeof prescriptionItemStatusSchema>;

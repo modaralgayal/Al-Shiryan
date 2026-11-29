@@ -5,9 +5,8 @@ import { roleSchema } from './enums';
 export const loginSchema = z.object({
   idToken: z.string().min(1),
 });
-export type LoginInput = z.infer<typeof loginSchema>;
 
-export const userSchema = z.object({
+const userSchema = z.object({
   id: z.string().uuid(),
   firebaseUid: z.string(),
   email: z.string().email(),

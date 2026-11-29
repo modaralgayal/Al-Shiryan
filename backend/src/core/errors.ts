@@ -3,11 +3,11 @@ import type { ErrorRequestHandler } from 'express';
 /**
  * Typed application error. Carries a stable machine-readable `code` (returned to
  * the client as `{ error: code }`) and the HTTP `statusCode`. New domain code
- * should throw `AppError` (or use the `badRequest`/`conflict`/... helpers)
+ * should throw `AppError` (or use `forbidden` / `notFound`)
  * instead of hand-writing `res.status(...).json(...)` so the API contract stays
  * consistent and no stack traces ever reach the client.
  */
-export class AppError extends Error {
+class AppError extends Error {
   constructor(
     readonly code: string,
     readonly statusCode = 500,
@@ -18,20 +18,11 @@ export class AppError extends Error {
   }
 }
 
-export const badRequest = (code: string, details?: unknown): never => {
-  throw new AppError(code, 400, details);
-};
-export const unauthorized = (code = 'unauthorized', details?: unknown): never => {
-  throw new AppError(code, 401, details);
-};
 export const forbidden = (code = 'forbidden', details?: unknown): never => {
   throw new AppError(code, 403, details);
 };
 export const notFound = (code = 'not_found', details?: unknown): never => {
   throw new AppError(code, 404, details);
-};
-export const conflict = (code: string, details?: unknown): never => {
-  throw new AppError(code, 409, details);
 };
 
 /** Single error handler used by `createApp`. Never leaks stacks/PHI. */

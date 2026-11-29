@@ -5,10 +5,9 @@ export const inviteCreateSchema = z.object({
   role: roleSchema,
   email: z.string().email().optional(),
 });
-export type InviteCreate = z.infer<typeof inviteCreateSchema>;
 
 /** Redeemed via a single-use, expiring, signed link. */
-export const inviteSchema = z.object({
+const inviteSchema = z.object({
   token: z.string().min(1),
   role: roleSchema,
   expiresAt: z.string(),
@@ -17,6 +16,3 @@ export const inviteSchema = z.object({
 });
 export type Invite = z.infer<typeof inviteSchema>;
 
-export const inviteRedeemSchema = z.object({
-  token: z.string().min(1),
-});

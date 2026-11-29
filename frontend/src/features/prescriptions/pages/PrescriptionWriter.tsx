@@ -1,8 +1,14 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useMutation } from '@tanstack/react-query';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { prescriptionCreateSchema, type Drug, type Prescription } from '@aorta-iq/shared';
+import {
+  ageFromDateOfBirth,
+  prescriptionCreateSchema,
+  prescriptionReviseSchema,
+  type Drug,
+  type Prescription,
+} from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { DrugAutocomplete } from '../../../shared/components/DrugAutocomplete';
@@ -10,29 +16,71 @@ import { PatientAutocomplete } from '../../../shared/components/PatientAutocompl
 import { PrescriptionPrint } from '../../../shared/components/PrescriptionPrint';
 import { usePersistedState, clearDrafts } from '../../../shared/lib/usePersistedState';
 
+/** One medication line: a drug, its own instructions (dose is written inside them), and a quantity. */
 interface Item {
   drug: Drug | null;
-  dose: string;
+  instructions: string;
   amount: number;
 }
 
-interface PatientDetail {
+/** Patient fields. Strings so the inputs stay controlled. Filled by hand, or copied from a linked record. */
+interface PatientFields {
+  patientCode: string;
+  patientName: string;
+  patientDateOfBirth: string;
+  patientContactNumber: string;
+  patientAge: string;
+  patientGender: string;
+  patientWeightKg: string;
+}
+
+const EMPTY_PATIENT: PatientFields = {
+  patientCode: '',
+  patientName: '',
+  patientDateOfBirth: '',
+  patientContactNumber: '',
+  patientAge: '',
+  patientGender: '',
+  patientWeightKg: '',
+};
+
+const EMPTY_ITEM: Item = { drug: null, instructions: '', amount: 1 };
+
+/** Patient record as returned by GET /api/patients/:id (EHR). Only the fields the writer uses. */
+interface PatientRecord {
   id: string;
   patientId: string;
   name: string;
-  age: number;
-  gender: string;
-  idNumber: string | null;
-  weightKg: string | number | null;
+  dateOfBirth?: string | null;
+  gender?: string | null;
+  contactNumber?: string | null;
 }
 
-type Gender = 'male' | 'female';
-const GENDERS: Gender[] = ['male', 'female'];
+const GENDERS = ['male', 'female', 'other', 'unknown'] as const;
 
 const isEmpty = (v: unknown) => v === null || v === undefined || v === '';
+const strOrUndef = (s: string) => (s.trim() === '' ? undefined : s.trim());
+const numOrUndef = (s: string) => {
+  if (s.trim() === '') return undefined;
+  const n = Number(s);
+  return Number.isNaN(n) ? undefined : n;
+};
+
+/** Age in whole years from a date of birth, as a string ('' when there is no usable date). */
+const ageText = (dob: string | null | undefined) => {
+  const age = ageFromDateOfBirth(dob);
+  return age == null ? '' : String(age);
+};
+
+/** Today's date as YYYY-MM-DD in the doctor's local time. The prescription date is never chosen by hand. */
+function todayIso(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
 const inputCls =
-  'mt-1 block w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-[#2b6ff0] focus:outline-none';
+  'mt-1 block w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-[#1434A4] focus:outline-none read-only:bg-slate-100';
 
 function Field({
   label,
@@ -43,7 +91,7 @@ function Field({
 }: {
   label: string;
   error?: boolean;
-  errorText: string;
+  errorText?: string;
   className?: string;
   children: ReactNode;
 }) {
@@ -59,7 +107,7 @@ function Field({
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-8 first:mt-0">
-      <h3 className="border-b pb-3 text-base font-semibold text-[#1e3a8a]">{title}</h3>
+      <h3 className="border-b pb-3 text-base font-semibold text-[#1434A4]">{title}</h3>
       <div className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
   );
@@ -68,7 +116,6 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function PrescriptionWriter() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const qc = useQueryClient();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const patientParam = params.get('patient');
@@ -77,17 +124,17 @@ export default function PrescriptionWriter() {
   const isRevise = !!reviseParam;
   const sourceRxId = copyParam ?? reviseParam;
 
-  // Draft persistence: the form is saved to sessionStorage under a key that identifies this
-  // prescription (new / renew / update + patient), so leaving the page and coming back keeps it.
+  // Draft persistence: saved to sessionStorage under a key that identifies this prescription
+  // (new / renew / update + patient), so leaving the page and coming back keeps it.
   const draftKey = `rx|${patientParam ?? ''}|${copyParam ?? ''}|${reviseParam ?? ''}`;
   const [patientId, setPatientId] = usePersistedState(`${draftKey}/patientId`, patientParam ?? '');
-  const [rxDate, setRxDate] = usePersistedState(`${draftKey}/rxDate`, '');
+  const [patient, setPatient] = usePersistedState<PatientFields>(`${draftKey}/patient`, EMPTY_PATIENT);
+  // Always today. Not persisted, so a draft opened on a later day gets the new date.
+  const rxDate = todayIso();
   const [hospitalName, setHospitalName] = usePersistedState(`${draftKey}/hospitalName`, '');
   const [doctorContactNumber, setDoctorContactNumber] = usePersistedState(`${draftKey}/doctorContact`, '');
   const [drugAllergies, setDrugAllergies] = usePersistedState(`${draftKey}/allergies`, '');
-  const [medicationInstructions, setMedicationInstructions] = usePersistedState(`${draftKey}/instructions`, '');
-  const [electronicSignature, setElectronicSignature] = usePersistedState(`${draftKey}/signature`, '');
-  const [items, setItems] = usePersistedState<Item[]>(`${draftKey}/items`, [{ drug: null, dose: '', amount: 1 }]);
+  const [items, setItems] = usePersistedState<Item[]>(`${draftKey}/items`, [EMPTY_ITEM]);
   // Set once the renew/update source has been copied into the draft, so a returning visit
   // doesn't overwrite what the doctor already changed.
   const [prefilled, setPrefilled] = usePersistedState(`${draftKey}/prefilled`, false);
@@ -95,30 +142,29 @@ export default function PrescriptionWriter() {
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Prescription | null>(null);
 
-  const drugs = useQuery({
-    queryKey: ['drugs', ''],
-    queryFn: () => api.get<{ drugs: Drug[] }>('/api/drugs?q='),
-  });
-  const drugById = (id: string) => drugs.data?.drugs.find((d) => d.id === id);
+  const linked = !!patientId;
 
-  // Full record of the selected patient (locked from the patient workspace, or picked here).
-  const patient = useQuery({
+  // The linked EHR record fills the patient fields (the server re-derives them on submit anyway).
+  const patientQuery = useQuery({
     queryKey: ['patient', patientId],
-    enabled: !!patientId,
-    queryFn: () => api.get<{ patient: PatientDetail }>(`/api/patients/${patientId}`),
+    enabled: linked,
+    queryFn: () => api.get<{ patient: PatientRecord }>(`/api/patients/${patientId}`),
   });
-  const p = patient.data?.patient;
+  const record = patientQuery.data?.patient;
+  useEffect(() => {
+    if (!record) return;
+    setPatient((prev) => ({
+      ...prev,
+      patientCode: record.patientId,
+      patientName: record.name,
+      patientDateOfBirth: record.dateOfBirth ?? '',
+      patientContactNumber: record.contactNumber ?? '',
+      patientAge: record.dateOfBirth ? ageText(record.dateOfBirth) : prev.patientAge,
+      patientGender: (GENDERS as readonly string[]).includes(record.gender ?? '') ? record.gender! : '',
+    }));
+  }, [record]);
 
-  // Gender lives on the patient record, so changing it here saves to that record.
-  const setGender = useMutation({
-    mutationFn: (gender: Gender) => api.patch(`/api/patients/${patientId}`, { gender }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['patient', patientId] });
-      qc.invalidateQueries({ queryKey: ['patients'] });
-    },
-  });
-
-  // Source prescription for Renew (copy) / Update (revise) — prefill fields + items.
+  // Source prescription for Renew (copy) / Update (revise): prefill header, patient, and lines.
   const source = useQuery({
     queryKey: ['prescription', sourceRxId],
     enabled: !!sourceRxId,
@@ -130,31 +176,45 @@ export default function PrescriptionWriter() {
   }, [patientParam]);
 
   useEffect(() => {
-    if (!prefilled && source.data && drugs.data) {
-      setPrefilled(true);
-      const rx = source.data.prescription;
-      // doctorFullName + doctorLicenseId are intentionally NOT copied from the
-      // source — they are re-bound to the current (logged-in) doctor on submit.
-      setHospitalName(rx.hospitalName ?? '');
-      setDoctorContactNumber(rx.doctorContactNumber ?? '');
-      setDrugAllergies(rx.drugAllergies ?? '');
-      setMedicationInstructions(rx.medicationInstructions ?? '');
-      setElectronicSignature(rx.electronicSignature ?? '');
-      setItems(
-        rx.items.length
-          ? rx.items.map((it) => ({
-              // Fall back to the name the server returned when the drug isn't in the
-              // (limited) search list, so renew/revise never silently drops a line.
-              drug:
-                drugById(it.drugId) ??
-                ({ id: it.drugId, name: it.drugName ?? '', form: '', strength: '', createdAt: '' } as Drug),
-              dose: it.dose,
-              amount: it.amount,
-            }))
-          : [{ drug: null, dose: '', amount: 1 }],
-      );
+    if (prefilled || !source.data) return;
+    setPrefilled(true);
+    const rx = source.data.prescription;
+    // Prescriber identity is never copied: it is bound to the logged-in doctor on submit.
+    setHospitalName(rx.hospitalName ?? '');
+    setDoctorContactNumber(rx.doctorContactNumber ?? '');
+    setDrugAllergies(rx.drugAllergies ?? '');
+    if (rx.patientId) {
+      setPatientId(rx.patientId);
+    } else {
+      setPatient({
+        patientCode: rx.patientCode ?? '',
+        patientName: rx.patientName ?? '',
+        patientDateOfBirth: rx.patientDateOfBirth ?? '',
+        patientContactNumber: rx.patientContactNumber ?? '',
+        patientAge: rx.patientAge != null ? String(rx.patientAge) : '',
+        patientGender: rx.patientGender ?? '',
+        patientWeightKg: rx.patientWeightKg != null ? String(rx.patientWeightKg) : '',
+      });
     }
-  }, [source.data, drugs.data, prefilled]);
+    setItems(
+      rx.items.length
+        ? rx.items.map((it) => ({
+            // Name only; the chosen drug is shown as-is. Renew/revise never drops a line.
+            drug: {
+              id: it.drugId,
+              name: it.drugName ?? '',
+              displayName: it.drugDisplayName ?? undefined,
+              form: '',
+              strength: '',
+              molecule: it.drugMolecule ?? null,
+              createdAt: '',
+            } as Drug,
+            instructions: it.instructions ?? '',
+            amount: it.amount,
+          }))
+        : [EMPTY_ITEM],
+    );
+  }, [source.data, prefilled]);
 
   const create = useMutation({
     mutationFn: (body: unknown) => {
@@ -164,7 +224,7 @@ export default function PrescriptionWriter() {
       return api.post<{ prescription: Prescription }>('/api/prescriptions', body);
     },
     onSuccess: (res) => {
-      // Sent — the saved draft is no longer needed.
+      // Sent: the saved draft is no longer needed.
       clearDrafts(draftKey);
       setCreated(res.prescription);
     },
@@ -173,26 +233,42 @@ export default function PrescriptionWriter() {
   const updateItem = (i: number, patch: Partial<Item>) =>
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
 
+  const updatePatient = (patch: Partial<PatientFields>) => setPatient((prev) => ({ ...prev, ...patch }));
+
+  const unlinkPatient = () => {
+    setPatientId('');
+    setPatient(EMPTY_PATIENT);
+  };
+
   const onSubmit = () => {
     setAttempted(true);
     setError(null);
-    const base = {
-      // Prescriber identity is forced from the authenticated doctor (also re-derived
-      // server-side), so it cannot be edited or spoofed from the client.
+    const common = {
+      prescriptionDate: strOrUndef(rxDate),
+      // The prescriber's name and ID are bound to the authenticated doctor (also re-derived server-side).
       doctorFullName: user?.fullName ?? '',
-      doctorLicenseId: user?.doctorId ?? undefined,
-      hospitalName,
-      doctorContactNumber: doctorContactNumber || undefined,
-      drugAllergies: drugAllergies || undefined,
-      medicationInstructions: medicationInstructions || undefined,
-      electronicSignature: electronicSignature || undefined,
+      hospitalName: hospitalName.trim(),
+      doctorContactNumber: strOrUndef(doctorContactNumber),
+      drugAllergies: strOrUndef(drugAllergies),
       items: items
         .filter((it) => it.drug)
-        .map((it) => ({ drugId: it.drug!.id, dose: it.dose, amount: it.amount })),
+        .map((it) => ({ drugId: it.drug!.id, instructions: strOrUndef(it.instructions), amount: it.amount })),
     };
-    // patientId is included for create; the revise endpoint ignores it (keeps original patient).
-    const payload = { ...base, patientId };
-    const parsed = prescriptionCreateSchema.safeParse(payload);
+    // Revise keeps the original patient snapshot on the server, so no patient fields are sent.
+    const parsed = isRevise
+      ? prescriptionReviseSchema.safeParse(common)
+      : prescriptionCreateSchema.safeParse({
+          ...common,
+          patientId: patientId || undefined,
+          patientCode: strOrUndef(patient.patientCode),
+          patientName: strOrUndef(patient.patientName),
+          patientDateOfBirth: strOrUndef(patient.patientDateOfBirth),
+          patientContactNumber: strOrUndef(patient.patientContactNumber),
+          // Age follows the date of birth whenever one is entered; typed age only applies without it.
+          patientAge: numOrUndef(patient.patientDateOfBirth ? ageText(patient.patientDateOfBirth) : patient.patientAge),
+          patientGender: (GENDERS as readonly string[]).includes(patient.patientGender) ? patient.patientGender : undefined,
+          patientWeightKg: numOrUndef(patient.patientWeightKg),
+        });
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? 'validation_failed');
       return;
@@ -204,7 +280,7 @@ export default function PrescriptionWriter() {
   const miss = (v: unknown) => attempted && isEmpty(v);
   const medicinesMissing = attempted && !items.some((it) => it.drug);
   const req = t('rxForm.required');
-  const gender = (GENDERS as string[]).includes(p?.gender ?? '') ? (p!.gender as Gender) : '';
+  const ageShown = patient.patientDateOfBirth ? ageText(patient.patientDateOfBirth) : patient.patientAge;
 
   return (
     <div className="w-full rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
@@ -216,59 +292,25 @@ export default function PrescriptionWriter() {
         </p>
       )}
 
-      <Section title={t('rxForm.sectionPatient')}>
-        <Field label={t('rxForm.rxDate')} errorText={req}>
-          <input type="date" value={rxDate} onChange={(e) => setRxDate(e.target.value)} className={inputCls} />
+      <Section title={t('rxForm.sectionHeader')}>
+        <Field label={t('rxForm.rxDate')}>
+          <input type="date" value={rxDate} readOnly className={inputCls} />
         </Field>
 
-        <Field label={t('rxForm.patientName')} error={!patientId} errorText={req}>
-          {patientParam ? (
-            <input value={p?.name ?? ''} readOnly className={inputCls} />
-          ) : patientId ? (
-            <div className="mt-1 flex items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
-              <span>{p?.name ?? '…'}</span>
-              <button type="button" className="text-xs text-brand-700 underline" onClick={() => setPatientId('')}>
-                {t('rxForm.change')}
-              </button>
-            </div>
-          ) : (
-            <PatientAutocomplete onSelect={(sel) => setPatientId(sel.id)} placeholder={t('searchPatientPlaceholder')} />
-          )}
+        <Field label={t('rxForm.doctorName')} error={miss(user?.fullName)} errorText={req}>
+          <input value={user?.fullName ?? ''} readOnly className={inputCls} />
         </Field>
 
-        <Field
-          label={t('rxForm.clinic', { name: user?.fullName ?? '[Name]' })}
-          error={miss(hospitalName.trim())}
-          errorText={req}
-        >
+        <Field label={t('hospitalName')} error={miss(hospitalName.trim())} errorText={req}>
           <input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className={inputCls} />
         </Field>
 
-        {/* Autofilled from the patient record (system-assigned); never typed and never required. */}
-        <Field label={t('rxForm.patientCode')} errorText={req}>
-          <input value={p?.patientId ?? ''} readOnly className={inputCls} />
-        </Field>
-
-        <Field label={t('rxForm.age')} error={miss(p?.age)} errorText={req}>
-          <input value={p?.age ?? ''} readOnly className={inputCls} />
-        </Field>
-
-        <Field label={t('gender')} error={miss(gender)} errorText={req}>
-          <select
-            value={gender}
-            disabled={!patientId || setGender.isPending}
-            onChange={(e) => e.target.value && setGender.mutate(e.target.value as Gender)}
+        <Field label={t('rxForm.doctorContact')} errorText={req}>
+          <input
+            value={doctorContactNumber}
+            onChange={(e) => setDoctorContactNumber(e.target.value)}
             className={inputCls}
-          >
-            <option value="">—</option>
-            <option value="male">{t('rxForm.male')}</option>
-            <option value="female">{t('rxForm.female')}</option>
-          </select>
-          {setGender.isError && <p className="mt-1 text-xs text-red-600">{(setGender.error as Error).message}</p>}
-        </Field>
-
-        <Field label={t('rxForm.weight')} error={miss(p?.weightKg)} errorText={req}>
-          <input value={p?.weightKg ?? ''} readOnly className={inputCls} />
+          />
         </Field>
       </Section>
 
@@ -278,7 +320,7 @@ export default function PrescriptionWriter() {
             value={drugAllergies}
             onChange={(e) => setDrugAllergies(e.target.value)}
             placeholder={t('rxForm.allergiesPlaceholder')}
-            rows={6}
+            rows={3}
             className={inputCls}
           />
         </Field>
@@ -287,37 +329,36 @@ export default function PrescriptionWriter() {
           <div className="mt-1 space-y-3 rounded-md border border-slate-300 bg-slate-50 p-3">
             {items.map((it, i) => (
               <div key={i} className="space-y-2 rounded border bg-white p-3">
-                <DrugAutocomplete onSelect={(d) => updateItem(i, { drug: d })} />
-                <div className="flex gap-2">
-                  <input
-                    placeholder={t('dose')}
-                    value={it.dose}
-                    onChange={(e) => updateItem(i, { dose: e.target.value })}
-                    className="w-1/2 rounded border px-2 py-1 text-sm"
-                  />
-                  <input
-                    type="number"
-                    placeholder={t('amount')}
-                    value={it.amount}
-                    onChange={(e) => updateItem(i, { amount: Number(e.target.value) })}
-                    className="w-1/2 rounded border px-2 py-1 text-sm"
-                  />
+                <DrugAutocomplete
+                  key={it.drug?.id ?? `new-${i}`}
+                  value={it.drug}
+                  onSelect={(d) => updateItem(i, { drug: d })}
+                />
+                <textarea
+                  value={it.instructions}
+                  onChange={(e) => updateItem(i, { instructions: e.target.value })}
+                  placeholder={t('rxForm.instructionsPlaceholder')}
+                  aria-label={t('rxForm.instructions')}
+                  rows={2}
+                  className="w-full rounded border px-2 py-1 text-sm"
+                />
+                <div className="flex flex-wrap items-center gap-3">
+                  {items.length > 1 && (
+                    <button
+                      type="button"
+                      className="text-xs text-red-600"
+                      onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
+                    >
+                      ✕ {t('rxForm.remove')}
+                    </button>
+                  )}
                 </div>
-                {items.length > 1 && (
-                  <button
-                    type="button"
-                    className="text-xs text-red-600"
-                    onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
-                  >
-                    ✕ {t('rxForm.remove')}
-                  </button>
-                )}
               </div>
             ))}
             <button
               type="button"
               className="text-sm text-brand-700 underline"
-              onClick={() => setItems((prev) => [...prev, { drug: null, dose: '', amount: 1 }])}
+              onClick={() => setItems((prev) => [...prev, { ...EMPTY_ITEM }])}
             >
               + {t('rxForm.addMedicine')}
             </button>
@@ -330,12 +371,101 @@ export default function PrescriptionWriter() {
           <input value={user?.doctorId ?? ''} readOnly className={inputCls} />
         </Field>
 
-        <Field label={t('rxForm.doctorName')} error={miss(user?.fullName)} errorText={req}>
-          <input value={user?.fullName ?? ''} readOnly className={inputCls} />
+      </Section>
+
+      {/* Optional. A prescription can be issued without a patient record. */}
+      <Section title={t('rxForm.sectionPatientOptional')}>
+        <Field label={t('rxForm.patientIdNumber')} className="col-span-full">
+          {linked ? (
+            <div className="mt-1 flex items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+              <span>
+                {patient.patientCode || '…'}
+                {patient.patientName ? ` · ${patient.patientName}` : ''}
+              </span>
+              <button type="button" className="text-xs text-brand-700 underline" onClick={unlinkPatient}>
+                {t('rxForm.change')}
+              </button>
+            </div>
+          ) : (
+            <>
+              <PatientAutocomplete
+                onSelect={(sel) => setPatientId(sel.id)}
+                placeholder={t('searchPatientPlaceholder')}
+              />
+              <input
+                value={patient.patientCode}
+                onChange={(e) => updatePatient({ patientCode: e.target.value })}
+                placeholder={t('rxForm.patientIdManual')}
+                className={inputCls}
+              />
+            </>
+          )}
         </Field>
 
-        <Field label={t('rxForm.doctorContact')} errorText={req}>
-          <input value={doctorContactNumber} onChange={(e) => setDoctorContactNumber(e.target.value)} className={inputCls} />
+        <Field label={t('rxForm.patientName')} errorText={req}>
+          <input
+            value={patient.patientName}
+            readOnly={linked}
+            onChange={(e) => updatePatient({ patientName: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+
+        <Field label={t('dateOfBirth')} errorText={req}>
+          <input
+            type="date"
+            value={patient.patientDateOfBirth}
+            readOnly={linked}
+            onChange={(e) => updatePatient({ patientDateOfBirth: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+
+        <Field label={t('phone')} errorText={req}>
+          <input
+            value={patient.patientContactNumber}
+            readOnly={linked}
+            onChange={(e) => updatePatient({ patientContactNumber: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+
+        <Field label={t('rxForm.age')} errorText={req}>
+          <input
+            type="number"
+            min={0}
+            max={150}
+            value={ageShown}
+            readOnly={!!patient.patientDateOfBirth}
+            onChange={(e) => updatePatient({ patientAge: e.target.value })}
+            className={inputCls}
+          />
+        </Field>
+
+        <Field label={t('gender')} errorText={req}>
+          <select
+            value={patient.patientGender}
+            disabled={linked}
+            onChange={(e) => updatePatient({ patientGender: e.target.value })}
+            className={inputCls}
+          >
+            <option value="">—</option>
+            <option value="male">{t('rxForm.male')}</option>
+            <option value="female">{t('rxForm.female')}</option>
+            <option value="other">{t('rxForm.other')}</option>
+            <option value="unknown">{t('rxForm.unknown')}</option>
+          </select>
+        </Field>
+
+        <Field label={t('rxForm.weight')} errorText={req}>
+          <input
+            type="number"
+            min={0}
+            step="0.1"
+            value={patient.patientWeightKg}
+            onChange={(e) => updatePatient({ patientWeightKg: e.target.value })}
+            className={inputCls}
+          />
         </Field>
       </Section>
 

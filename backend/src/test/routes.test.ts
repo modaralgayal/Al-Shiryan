@@ -120,11 +120,19 @@ describe('S2 route guards & flow', () => {
     );
   });
 
-  it('forwards patient-name search (?q) to the fulfillable list', async () => {
+  it('forwards the prescription/patient ID query (?q) to the fulfillable list', async () => {
     const res = await request(app)
-      .get('/api/pharmacist/prescriptions?q=Jane')
+      .get('/api/pharmacist/prescriptions?q=RX-1234')
       .set('x-user', user('pharmacist'));
     expect(res.status).toBe(200);
-    expect(listFulfillablePrescriptions).toHaveBeenCalledWith('Jane');
+    expect(listFulfillablePrescriptions).toHaveBeenCalledWith('RX-1234');
+  });
+
+  it('returns nothing without an ID query (no browsing of all prescriptions)', async () => {
+    vi.mocked(listFulfillablePrescriptions).mockClear();
+    const res = await request(app).get('/api/pharmacist/prescriptions').set('x-user', user('pharmacist'));
+    expect(res.status).toBe(200);
+    expect(res.body.prescriptions).toEqual([]);
+    expect(listFulfillablePrescriptions).not.toHaveBeenCalled();
   });
 });

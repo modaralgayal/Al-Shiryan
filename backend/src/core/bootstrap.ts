@@ -10,6 +10,9 @@ import { prescriptionsRouter } from '../domains/prescriptions';
 import { pharmacistRouter } from '../domains/pharmacist';
 import { filesRouter } from '../domains/files';
 import { libraryRouter } from '../domains/library';
+import { contactRouter } from '../domains/contact';
+import { qrRouter } from '../domains/qr';
+import { guidelinesRouter } from '../domains/guidelines';
 
 /**
  * Composes the Express app. Each domain owns its router (exported from its
@@ -18,6 +21,9 @@ import { libraryRouter } from '../domains/library';
  */
 export function createApp() {
   const app = express();
+  // Render (and any reverse proxy) terminates TLS in front of the API. Trust exactly one hop so
+  // rate limiting sees the real client IP and req.secure reflects the HTTPS origin.
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use(cookieParser());
   securityMiddlewares().forEach((m) => app.use(m));
@@ -32,6 +38,9 @@ export function createApp() {
   app.use('/api/pharmacist', pharmacistRouter);
   app.use('/api/files', filesRouter);
   app.use('/api/library', libraryRouter);
+  app.use('/api/contact', contactRouter);
+  app.use('/api/qr', qrRouter);
+  app.use('/api/guidelines', guidelinesRouter);
 
   app.use(errorHandler);
   return app;

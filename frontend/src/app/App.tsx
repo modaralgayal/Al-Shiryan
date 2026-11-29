@@ -7,6 +7,7 @@ import Register from '../features/auth/pages/Register';
 import Portals from '../features/portal/pages/Portals';
 import Journals from '../features/portal/pages/Journals';
 import EducationPortal from '../features/portal/pages/EducationPortal';
+import PrivacyStatement from '../features/portal/pages/PrivacyStatement';
 import Authorities from '../features/portal/pages/Authorities';
 import Events from '../features/portal/pages/Events';
 import PatientRecords from '../features/patients/pages/PatientRecords';
@@ -15,6 +16,9 @@ import PrescriptionList from '../features/prescriptions/pages/PrescriptionList';
 import PatientSearch from '../features/patients/pages/PatientSearch';
 import PharmacistFulfillment from '../features/pharmacist/pages/PharmacistFulfillment';
 import AdminPanel from '../features/admin/pages/AdminPanel';
+import PatientDetail from '../features/patients/pages/PatientDetail';
+import QrVerifyPage from '../features/qr/pages/QrVerifyPage';
+import Guidelines from '../features/guidelines/pages/Guidelines';
 
 export default function App() {
   return (
@@ -25,8 +29,10 @@ export default function App() {
         <Route path="/register" element={<Register />} />
         <Route path="/portals" element={<Portals />} />
         <Route path="/journals" element={<Journals />} />
-        <Route path="/education-portal" element={<EducationPortal />} />
-        <Route path="/medical-library" element={<Navigate to="/education-portal" replace />} />
+        <Route path="/medical-education-platform" element={<EducationPortal />} />
+        <Route path="/education-portal" element={<Navigate to="/medical-education-platform" replace />} />
+        <Route path="/medical-library" element={<Navigate to="/medical-education-platform" replace />} />
+        <Route path="/privacy-statement" element={<PrivacyStatement />} />
         <Route path="/authorities" element={<Authorities />} />
         <Route path="/events" element={<Events />} />
         {/* Role-gated app sections (S2/S3 features mount here) */}
@@ -86,6 +92,32 @@ export default function App() {
             </RequireRole>
           }
         />
+        <Route
+          path="/patients/:id"
+          element={
+            <RequireRole roles={['doctor', 'admin']}>
+              <PatientDetail />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/guidelines"
+          element={
+            <RequireRole roles={['doctor', 'admin']}>
+              <Guidelines />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/guidelines/:id"
+          element={
+            <RequireRole roles={['doctor', 'admin']}>
+              <Guidelines />
+            </RequireRole>
+          }
+        />
+        {/* Public: opened by the patient's phone after scanning the doctor's QR code. */}
+        <Route path="/qr/:token" element={<QrVerifyPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

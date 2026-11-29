@@ -24,7 +24,7 @@ function stripComments(sql: string): string {
     .replace(/--[^\n]*/g, ' ');
 }
 
-export interface MigrateOptions {
+interface MigrateOptions {
   danger?: boolean;
 }
 

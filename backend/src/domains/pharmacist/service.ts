@@ -24,8 +24,10 @@ export async function dispense(pharmacistId: string, prescriptionId: string, ite
     // Re-derive the pharmacist's professional ID from the authenticated user so the
     // dispense record always carries the dispenser's "signature" (never trusted from
     // the client body).
+    // Electronic signature on dispensing = pharmacist name + pharmacist ID (both from the
+    // authenticated user, never from the body).
     const pharmRows = await tx
-      .select({ licenseId: users.pharmacistId })
+      .select({ name: users.fullName, licenseId: users.pharmacistId })
       .from(users)
       .where(eq(users.id, pharmacistId));
     const pharm = pharmRows[0];
@@ -47,6 +49,7 @@ export async function dispense(pharmacistId: string, prescriptionId: string, ite
       await tx.insert(pharmacistDispenses).values({
         prescriptionItemId: itemId,
         pharmacistId,
+        pharmacistName: pharm?.name ?? null,
         pharmacistLicenseId: pharm?.licenseId ?? null,
         quantityGiven: 1,
       });

@@ -43,8 +43,8 @@ function BookCard({ book, canRead }: { book: LibraryBook; canRead: boolean }) {
         />
       </div>
       <div className="flex flex-1 flex-col p-4">
-        <span className="text-sm text-blue-900">{t('textbook')}</span>
-        <h2 className="mt-1 text-lg font-semibold leading-snug text-blue-950" dir="ltr">
+        <span className="text-sm text-brand-800">{t('textbook')}</span>
+        <h2 className="mt-1 text-lg font-semibold leading-snug text-brand-800" dir="ltr">
           {book.title}
         </h2>
         <div className="mt-auto pt-4">
@@ -87,7 +87,7 @@ export default function EducationPortal() {
 
   return (
     <div>
-      <h1 className="text-2xl font-bold">{t('educationPortal')}</h1>
+      <h1 className="text-2xl font-bold">{t('medicalEducationPlatform')}</h1>
       <p className="mt-2 text-slate-500">{t('educationSubtitle')}</p>
       <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
         {LIBRARY_BOOKS.map((b) => (

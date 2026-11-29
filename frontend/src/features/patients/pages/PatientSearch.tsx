@@ -6,22 +6,14 @@ import type { Prescription, Drug } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 import type { PatientOption } from '../../../shared/components/PatientAutocomplete';
+import { Detail } from '../../../shared/components/Detail';
 
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
   partial: 'bg-amber-100 text-amber-700',
-  completed: 'bg-blue-100 text-brand-700',
+  completed: 'bg-brand-100 text-brand-700',
   cancelled: 'bg-red-100 text-red-700',
 };
-
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt className="text-xs uppercase tracking-wide text-slate-400">{label}</dt>
-      <dd className="text-slate-700">{value}</dd>
-    </div>
-  );
-}
 
 export default function PatientSearch() {
   const { t } = useTranslation();
@@ -210,9 +202,6 @@ export default function PatientSearch() {
                         {rx.hospitalName && <Detail label={t('hospitalName')} value={rx.hospitalName} />}
                         {rx.doctorContactNumber && <Detail label={t('doctorContact')} value={rx.doctorContactNumber} />}
                         {rx.drugAllergies && <Detail label={t('drugAllergies')} value={rx.drugAllergies} />}
-                        {rx.medicationInstructions && (
-                          <Detail label={t('medicationInstructions')} value={rx.medicationInstructions} />
-                        )}
                         {rx.notes && <Detail label={t('notes')} value={rx.notes} />}
                         <Detail
                           label={t('signature')}
@@ -227,7 +216,7 @@ export default function PatientSearch() {
                             <span>
                               <span className="font-medium">{it.drugName ?? drugName(it.drugId)}</span>
                               {' · '}
-                              {it.dose} ×{it.amount}
+                              {it.instructions ? `${it.instructions} ` : ''}×{it.amount}
                             </span>
                             <span className="text-slate-500">{it.status}</span>
                           </li>

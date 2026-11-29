@@ -9,7 +9,7 @@ import {
   numeric,
 } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { patientCreateSchema } from '@aorta-iq/shared';
+import { ehrSectionsSchema } from '@aorta-iq/shared';
 
 export const roleEnum = pgEnum('role', ['doctor', 'pharmacist', 'admin']);
 export const prescriptionStatusEnum = pgEnum('prescription_status', [
@@ -23,15 +23,9 @@ export const prescriptionItemStatusEnum = pgEnum('prescription_item_status', [
   'given',
 ]);
 
-// Contract §sections 2–10, stored as a single validated JSONB column.
-export const patientSectionsSchema = patientCreateSchema.omit({
-  name: true,
-  age: true,
-  gender: true,
-  patientId: true,
-  phone: true,
-  emergencyContact: true,
-});
+// EHR clinical sections (medical history, encounters, allergies, medications,
+// reports), stored as a single validated JSONB column.
+export const patientSectionsSchema = ehrSectionsSchema;
 export type PatientSections = z.infer<typeof patientSectionsSchema>;
 
 const lifecycle = {
@@ -70,18 +64,22 @@ export const inviteLinks = pgTable('invite_links', {
 
 export const patients = pgTable('patients', {
   id: uuid('id').primaryKey().defaultRandom(),
-  patientId: text('patient_id').notNull().unique(), // MRN
+  // Patient ID Number: system-generated, unique, the only patient identifier.
+  patientId: text('patient_id').notNull().unique(),
   name: text('name').notNull(),
-  age: integer('age').notNull(),
   gender: text('gender').notNull(),
-  phone: text('phone').notNull(),
-  emergencyContact: text('emergency_contact').notNull(),
   dateOfBirth: text('date_of_birth'),
-  idNumber: text('id_number'),
-  weightKg: numeric('weight_kg').$type<number>(),
+  contactNumber: text('contact_number'),
   sections: jsonb('sections').$type<PatientSections>(),
   createdBy: uuid('created_by').notNull(),
   ...lifecycle,
+  // LEGACY pre-EHR columns. Not written by the EHR; they carry database defaults
+  // (migration 0006) and are removed by db/danger/0009_ehr_legacy_drop.sql.
+  age: integer('age'),
+  phone: text('phone'),
+  emergencyContact: text('emergency_contact'),
+  idNumber: text('id_number'),
+  weightKg: numeric('weight_kg').$type<number>(),
 });
 
 export const drugs = pgTable('drugs', {
@@ -97,9 +95,19 @@ export const drugs = pgTable('drugs', {
 export const prescriptions = pgTable('prescriptions', {
   id: uuid('id').primaryKey().defaultRandom(),
   prescriptionCode: text('prescription_code'),
-  patientId: uuid('patient_id')
-    .notNull()
-    .references(() => patients.id, { onDelete: 'restrict' }),
+  // Optional: a prescription may be issued without an EHR patient record.
+  // NOTE: the DB column is still NOT NULL until the migration guard allows DROP NOT NULL
+  // (see 0007_prescription_form.sql header). Do not rely on null patient_id in the DB yet.
+  patientId: uuid('patient_id').references(() => patients.id, { onDelete: 'restrict' }),
+  // Patient snapshot (Patient ID Number + details, as entered or as on the EHR record).
+  patientCode: text('patient_code'),
+  patientName: text('patient_name'),
+  patientDateOfBirth: text('patient_date_of_birth'),
+  patientContactNumber: text('patient_contact_number'),
+  patientAge: integer('patient_age'),
+  patientGender: text('patient_gender'),
+  patientWeightKg: numeric('patient_weight_kg').$type<number>(),
+  prescriptionDate: text('prescription_date'),
   doctorId: uuid('doctor_id')
     .notNull()
     .references(() => users.id, { onDelete: 'restrict' }),
@@ -109,6 +117,7 @@ export const prescriptions = pgTable('prescriptions', {
   hospitalName: text('hospital_name'),
   doctorContactNumber: text('doctor_contact_number'),
   drugAllergies: text('drug_allergies'),
+  // Legacy: medication instructions are now per line (prescription_items.instructions).
   medicationInstructions: text('medication_instructions'),
   electronicSignature: text('electronic_signature'), // confidential, doctor-only
   // Professional doctor ID captured at issue (re-derived server-side from the
@@ -126,7 +135,9 @@ export const prescriptionItems = pgTable('prescription_items', {
   drugId: uuid('drug_id')
     .notNull()
     .references(() => drugs.id, { onDelete: 'restrict' }),
-  dose: text('dose').notNull(),
+  // Legacy column, no longer written (dose is stated in instructions). Always ''.
+  dose: text('dose').notNull().default(''),
+  instructions: text('instructions'),
   amount: integer('amount').notNull(),
   status: prescriptionItemStatusEnum('status').notNull().default('pending'),
   givenBy: uuid('given_by'),
@@ -142,7 +153,9 @@ export const pharmacistDispenses = pgTable('pharmacist_dispenses', {
   pharmacistId: uuid('pharmacist_id')
     .notNull()
     .references(() => users.id, { onDelete: 'restrict' }),
-  // Professional pharmacist ID captured at dispense (re-derived server-side).
+  // Electronic signature on dispensing: pharmacist name + professional ID (re-derived
+  // server-side from the authenticated user).
+  pharmacistName: text('pharmacist_name'),
   pharmacistLicenseId: text('pharmacist_license_id'),
   quantityGiven: integer('quantity_given').notNull(),
   ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
@@ -206,4 +219,46 @@ export const clinicalGuidelines = pgTable('clinical_guidelines', {
   title: text('title').notNull(),
   body: text('body').notNull(),
   ...lifecycle,
+});
+
+// Public "Contact us" submissions (no account needed). Append-only from the app.
+export const contactMessages = pgTable('contact_messages', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  company: text('company'),
+  email: text('email').notNull(),
+  phone: text('phone'),
+  message: text('message').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Patient QR access tokens (EHR track). Only a SHA-256 hash of the token is stored.
+export const qrTokens = pgTable('qr_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tokenHash: text('token_hash').notNull().unique(),
+  patientId: uuid('patient_id')
+    .notNull()
+    .references(() => patients.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(5),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const qrPrescriptionTokens = pgTable('qr_prescription_tokens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tokenHash: text('token_hash').notNull().unique(),
+  prescriptionId: uuid('prescription_id')
+    .notNull()
+    .references(() => prescriptions.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  attempts: integer('attempts').notNull().default(0),
+  maxAttempts: integer('max_attempts').notNull().default(5),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

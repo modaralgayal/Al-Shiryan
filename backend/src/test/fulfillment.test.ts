@@ -69,4 +69,42 @@ describe('dispense (transaction)', () => {
       itemIds: ['i1', 'i2'],
     });
   });
+
+  it('electronic signature on dispense = pharmacist name + pharmacist ID (from the user row)', async () => {
+    const items = [{ id: 'i1', status: 'pending', givenBy: null, givenAt: null }];
+    let updated: any[] = items;
+    const inserted: any[] = [];
+    (db as any).transaction = vi.fn(async (fn: any) => {
+      const tx = {
+        // First select = the pharmacist's user row; later selects = the prescription items.
+        select: (cols?: any) => ({
+          from: () => ({
+            where: () => (cols && 'name' in cols ? [{ name: 'Sara Ali', licenseId: 'PH-778' }] : updated),
+          }),
+        }),
+        update: () => ({
+          set: (vals: any) => ({
+            where: () => {
+              updated = items.map((it) => ({ ...it, ...vals }));
+              return {};
+            },
+          }),
+        }),
+        insert: () => ({
+          values: (row: any) => {
+            inserted.push(row);
+            return {};
+          },
+        }),
+      };
+      return fn(tx);
+    });
+    await dispense('ph1', 'rx1', ['i1']);
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({
+      pharmacistId: 'ph1',
+      pharmacistName: 'Sara Ali',
+      pharmacistLicenseId: 'PH-778',
+    });
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isAdminInviteAllowed, canViewPhi } from '../lib/access';
+import { isAdminInviteAllowed, canViewPhi } from '../core/access';
 
 describe('isAdminInviteAllowed', () => {
   it('allows when no allowlist is configured', () => {

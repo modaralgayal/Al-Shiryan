@@ -1,49 +1,194 @@
 import { useTranslation } from 'react-i18next';
 import type { Prescription } from '@aorta-iq/shared';
 
-/** Print-friendly prescription. `prescription-print` is the only thing visible when printing. */
-export function PrescriptionPrint({ prescription }: { prescription: Prescription }) {
-  const { t } = useTranslation();
+/**
+ * Printable electronic prescription. Two separate templates: English and Arabic.
+ * The template is chosen by the current UI language. Doctor ID is NOT printed;
+ * the signature shows the doctor's name only. Doctor-facing drug names have the
+ * manufacturer suffix removed (drugDisplayName); the stored name is never printed here.
+ */
+
+interface Labels {
+  title: string;
+  brand: string;
+  prescriptionId: string;
+  prescriptionDate: string;
+  hospital: string;
+  doctorName: string;
+  doctorContact: string;
+  allergies: string;
+  medicines: string;
+  drug: string;
+  chemicalName: string;
+  instructions: string;
+  quantity: string;
+  patient: string;
+  patientId: string;
+  patientName: string;
+  dateOfBirth: string;
+  patientContact: string;
+  age: string;
+  gender: string;
+  weight: string;
+  signature: string;
+  copyright: string;
+  genders: Record<string, string>;
+}
+
+const EN: Labels = {
+  title: 'Electronic prescription',
+  brand: 'AORTAIQ',
+  prescriptionId: 'Prescription ID',
+  prescriptionDate: 'Prescription date',
+  hospital: 'Hospital / Clinic',
+  doctorName: 'Doctor name',
+  doctorContact: 'Doctor contact',
+  allergies: 'Drug allergies',
+  medicines: 'Medicines',
+  drug: 'Medicine',
+  chemicalName: 'Chemical name',
+  instructions: 'Instructions',
+  quantity: 'Quantity',
+  patient: 'Patient',
+  patientId: 'Patient ID Number',
+  patientName: 'Patient name',
+  dateOfBirth: 'Date of birth',
+  patientContact: 'Contact number',
+  age: 'Age',
+  gender: 'Gender',
+  weight: 'Weight (kg)',
+  signature: 'Electronic signature',
+  copyright: '© 2026 Alshiryan Alabhar. All rights reserved.',
+  genders: { male: 'Male', female: 'Female', other: 'Other', unknown: 'Unknown' },
+};
+
+const AR: Labels = {
+  title: 'الوصفة الطبية الالكترونية',
+  brand: 'AORTAIQ',
+  prescriptionId: 'رمز الوصفة',
+  prescriptionDate: 'تاريخ الوصفة',
+  hospital: 'المستشفى / العيادة',
+  doctorName: 'اسم الطبيب',
+  doctorContact: 'وسيلة تواصل الطبيب',
+  allergies: 'الحساسية الدوائية',
+  medicines: 'الأدوية',
+  drug: 'الدواء',
+  chemicalName: 'الاسم العلمي',
+  instructions: 'التعليمات',
+  quantity: 'الكمية',
+  patient: 'المريض',
+  patientId: 'الرقم التعريفي للمريض',
+  patientName: 'اسم المريض',
+  dateOfBirth: 'تاريخ الميلاد',
+  patientContact: 'رقم التواصل',
+  age: 'العمر',
+  gender: 'الجنس',
+  weight: 'الوزن (كغم)',
+  signature: 'التوقيع الإلكتروني',
+  copyright: '© 2026 Alshiryan Alabhar. جميع الحقوق محفوظة.',
+  genders: { male: 'ذكر', female: 'أنثى', other: 'أخرى', unknown: 'غير معروف' },
+};
+
+const or = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v));
+
+function Template({ L, rx, rtl }: { L: Labels; rx: Prescription; rtl: boolean }) {
+  const issued = rx.prescriptionDate ?? rx.issuedAt.slice(0, 10);
+  const gender = rx.patientGender ? (L.genders[rx.patientGender] ?? rx.patientGender) : '';
   return (
-    <div className="prescription-print mx-auto max-w-2xl border p-6 text-black">
-      <h1 className="text-center text-2xl font-bold">{t('brand')}</h1>
-      <p className="text-center text-sm">{t('writePrescription')}</p>
+    <div
+      className="prescription-print mx-auto max-w-2xl border p-6 text-black"
+      dir={rtl ? 'rtl' : 'ltr'}
+      lang={rtl ? 'ar' : 'en'}
+    >
+      <h1 className="text-center text-2xl font-bold">{L.title}</h1>
+      <p className="text-center text-sm">{L.brand}</p>
       <hr className="my-3" />
+
       <div className="grid grid-cols-2 gap-2 text-sm">
-        <div><strong>{t('prescriptionCode')}:</strong> {prescription.prescriptionCode ?? prescription.id}</div>
-        <div><strong>{t('status')}:</strong> {prescription.status}</div>
-        <div><strong>{t('doctorName')}:</strong> {prescription.doctorFullName ?? '—'}</div>
-        <div><strong>{t('hospitalName')}:</strong> {prescription.hospitalName ?? '—'}</div>
-        <div><strong>{t('doctorContact')}:</strong> {prescription.doctorContactNumber ?? '—'}</div>
-        <div><strong>{t('drugAllergies')}:</strong> {prescription.drugAllergies ?? '—'}</div>
+        <div>
+          <strong>{L.prescriptionId}:</strong> {rx.prescriptionCode ?? rx.id}
+        </div>
+        <div>
+          <strong>{L.prescriptionDate}:</strong> {issued}
+        </div>
+        <div>
+          <strong>{L.hospital}:</strong> {or(rx.hospitalName)}
+        </div>
+        <div>
+          <strong>{L.doctorContact}:</strong> {or(rx.doctorContactNumber)}
+        </div>
+        <div className="col-span-2">
+          <strong>{L.doctorName}:</strong> {or(rx.doctorFullName)}
+        </div>
       </div>
-      <table className="mt-4 w-full border text-sm">
+
+      {/* Patient block: printed with blank lines when the prescription has no patient record. */}
+      <div className="mt-4 rounded border p-3 text-sm">
+        <p className="mb-2 font-semibold">{L.patient}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <strong>{L.patientId}:</strong> {or(rx.patientCode)}
+          </div>
+          <div>
+            <strong>{L.patientName}:</strong> {or(rx.patientName)}
+          </div>
+          <div>
+            <strong>{L.dateOfBirth}:</strong> {or(rx.patientDateOfBirth)}
+          </div>
+          <div>
+            <strong>{L.patientContact}:</strong> {or(rx.patientContactNumber)}
+          </div>
+          <div>
+            <strong>{L.age}:</strong> {or(rx.patientAge)}
+          </div>
+          <div>
+            <strong>{L.gender}:</strong> {gender}
+          </div>
+          <div>
+            <strong>{L.weight}:</strong> {or(rx.patientWeightKg)}
+          </div>
+        </div>
+      </div>
+
+      <p className="mt-4 text-sm">
+        <strong>{L.allergies}:</strong> {or(rx.drugAllergies) || '—'}
+      </p>
+
+      <table className="mt-3 w-full border text-sm">
         <thead>
           <tr className="border-b">
-            <th className="text-left">{t('drug')}</th>
-            <th className="text-left">{t('dose')}</th>
-            <th className="text-left">{t('amount')}</th>
-            <th className="text-left">{t('status')}</th>
+            <th className="text-start">#</th>
+            <th className="text-start">{L.drug}</th>
+            <th className="text-start">{L.chemicalName}</th>
+            <th className="text-start">{L.instructions}</th>
+            <th className="text-start">{L.quantity}</th>
           </tr>
         </thead>
         <tbody>
-          {prescription.items.map((it) => (
-            <tr key={it.id} className="border-b">
-              <td>{it.drugId}</td>
-              <td>{it.dose}</td>
+          {rx.items.map((it, i) => (
+            <tr key={it.id} className="border-b align-top">
+              <td>{i + 1}</td>
+              <td>{it.drugDisplayName ?? it.drugName ?? ''}</td>
+              <td>{or(it.drugMolecule)}</td>
+              <td className="whitespace-pre-line">{or(it.instructions)}</td>
               <td>{it.amount}</td>
-              <td>{it.status}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {prescription.medicationInstructions && (
-        <p className="mt-3 text-sm"><strong>{t('medicationInstructions')}:</strong> {prescription.medicationInstructions}</p>
-      )}
-      {prescription.electronicSignature && (
-        <p className="mt-3 text-sm"><strong>{t('signature')}:</strong> {prescription.electronicSignature}</p>
-      )}
-      <p className="mt-4 text-xs">© 2026 Alshiryan Alabhar. All rights reserved.</p>
+
+      <div className="mt-8 text-sm">
+        <p className="mb-6">
+          <strong>{L.signature}:</strong> {or(rx.doctorFullName)}
+        </p>
+      </div>
+      <p className="mt-4 text-xs">{L.copyright}</p>
     </div>
   );
+}
+
+export function PrescriptionPrint({ prescription }: { prescription: Prescription }) {
+  const { i18n } = useTranslation();
+  const isAr = (i18n.resolvedLanguage ?? i18n.language ?? '').startsWith('ar');
+  return isAr ? <Template L={AR} rx={prescription} rtl /> : <Template L={EN} rx={prescription} rtl={false} />;
 }

@@ -1,0 +1,84 @@
+# Render Blueprint: Postgres, API (backend) and web app (frontend).
+# Secrets are NOT stored here. Every `sync: false` value is set in the Render dashboard.
+# Install dev deps on build: the API runs through `tsx`, which is a devDependency.
+
+databases:
+  - name: aorta-iq-db
+    databaseName: aorta_iq
+    user: aorta
+    plan: basic-256mb
+    region: frankfurt
+
+services:
+  - type: web
+    name: aorta-iq-api
+    runtime: node
+    region: frankfurt
+    plan: starter
+    rootDir: .
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false
+    startCommand: pnpm --filter @aorta-iq/backend start
+    # Runs the guarded, additive migrator before each deploy. A failed migration aborts the deploy.
+    preDeployCommand: pnpm --filter @aorta-iq/backend db:migrate
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: aorta-iq-db
+          property: connectionString
+      - key: CLIENT_ORIGIN
+        sync: false # https URL of the web service, e.g. https://aorta-iq-web.onrender.com
+      - key: ADMIN_EMAIL_ALLOWLIST
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ENDPOINT
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: CONTACT_EMAIL
+        sync: false
+      - key: CONTACT_FROM
+        sync: false
+
+  - type: web
+    name: aorta-iq-web
+    runtime: static
+    region: frankfurt
+    rootDir: .
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false && pnpm --filter @aorta-iq/frontend build
+    staticPublishPath: frontend/dist
+    # Single-page app: every path falls back to index.html so deep links work.
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: VITE_API_BASE_URL
+        sync: false # https URL of the API service
+      - key: VITE_MEDIA_BASE_URL
+        sync: false
+      - key: VITE_FIREBASE_API_KEY
+        sync: false
+      - key: VITE_FIREBASE_AUTH_DOMAIN
+        sync: false
+      - key: VITE_FIREBASE_PROJECT_ID
+        sync: false
+      - key: VITE_FIREBASE_APP_ID
+        sync: false

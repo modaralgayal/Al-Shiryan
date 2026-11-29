@@ -1,117 +1,170 @@
 import { z } from 'zod';
 import { genderSchema } from './enums';
 
-export const patientBaseSchema = z.object({
-  name: z.string().min(1),
-  age: z.number().int().nonnegative().max(150),
+// ---------------------------------------------------------------------------
+// Patient ID Number (system-generated, the ONLY patient identifier).
+// "PT-" + 12 characters from an unambiguous alphabet (no 0/O, 1/I/L).
+// 31^12 ≈ 7.9e17 combinations: long and random enough to avoid overlaps.
+// ---------------------------------------------------------------------------
+export const PATIENT_CODE_PREFIX = 'PT-';
+export const PATIENT_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+export const PATIENT_CODE_BODY_LENGTH = 12;
+export const patientCodeSchema = z
+  .string()
+  .regex(new RegExp(`^PT-[${PATIENT_CODE_ALPHABET}]{${PATIENT_CODE_BODY_LENGTH}}$`), 'invalid_patient_id');
+
+/** ISO calendar date (YYYY-MM-DD) that is also a real date. */
+export const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'expected_yyyy_mm_dd')
+  .refine((s) => !Number.isNaN(Date.parse(`${s}T00:00:00Z`)), 'invalid_date');
+
+// ---------------------------------------------------------------------------
+// 1. Patient Information — Name, Patient ID, Date of Birth, Gender, Contact Number.
+// (Patient ID is system-assigned and therefore not part of the create body.)
+// ---------------------------------------------------------------------------
+const patientInfoSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  dateOfBirth: isoDateSchema,
   gender: genderSchema,
-  // Medical record number. Assigned by the backend on creation; never typed by the user.
-  patientId: z.string().min(1).optional(),
-  phone: z.string().min(1),
-  emergencyContact: z.string().min(1),
-  // Real e-prescription form fields (identity section).
-  dateOfBirth: z.string().optional(), // ISO date; may be unknown
-  idNumber: z.string().optional(), // national ID / equivalent
-  weightKg: z.number().positive().max(500).optional(),
+  contactNumber: z.string().trim().min(1).max(30),
 });
 
-// Section 4 — Allergies
-export const allergySchema = z.object({
-  substance: z.string().min(1),
-  type: z.enum(['drug', 'food', 'other']),
-  severity: z.enum(['mild', 'moderate', 'severe']),
-  reaction: z.string().optional(),
+// ---------------------------------------------------------------------------
+// 2. Medical History — chronic diseases, previous diseases, surgeries.
+// ---------------------------------------------------------------------------
+const medicalHistorySchema = z.object({
+  chronicDiseases: z.string().max(2000).optional(),
+  previousDiseases: z.string().max(2000).optional(),
+  surgeries: z.string().max(2000).optional(),
 });
 
-// Section 3 — Medications
-export const medicationSchema = z.object({
-  name: z.string().min(1),
-  dose: z.string().min(1),
-  frequency: z.string().min(1),
-  history: z.string().optional(),
+// ---------------------------------------------------------------------------
+// 3. Medical Encounters — visit date, symptoms, vital signs, diagnosis,
+//    clinical notes, treatment, follow-up.
+// ---------------------------------------------------------------------------
+const vitalSignsSchema = z.object({
+  bloodPressure: z.string().max(20).optional(),
+  pulse: z.number().min(0).max(300).optional(),
+  temperature: z.number().min(25).max(45).optional(),
+  weightKg: z.number().min(0).max(500).optional(),
+  heightCm: z.number().min(0).max(300).optional(),
+  oxygenSaturation: z.number().min(0).max(100).optional(),
 });
 
-// Section 2 — Medical History
-export const medicalHistorySchema = z.object({
-  previousDiseases: z.string().optional(),
-  chronicConditions: z.string().optional(),
-  surgeries: z.string().optional(),
-  familyHistory: z.string().optional(),
+const encounterSchema = z.object({
+  visitDate: isoDateSchema,
+  symptoms: z.string().max(2000).optional(),
+  vitalSigns: vitalSignsSchema.optional(),
+  diagnosis: z.string().max(2000).optional(),
+  clinicalNotes: z.string().max(5000).optional(),
+  treatment: z.string().max(2000).optional(),
+  followUp: z.string().max(2000).optional(),
 });
 
-// Section 5 — Laboratory Tests
-export const labTestSchema = z.object({
-  testName: z.string().min(1),
-  result: z.string().optional(),
+// ---------------------------------------------------------------------------
+// 4. Allergies — drug and other allergies. Doctor-entered; alert logic is part of
+//    the later drug-safety work.
+// ---------------------------------------------------------------------------
+const allergySchema = z.object({
+  type: z.enum(['drug', 'other']),
+  substance: z.string().trim().min(1).max(200),
+  reaction: z.string().max(500).optional(),
+  severity: z.enum(['mild', 'moderate', 'severe']).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// 5. Medications — current medications. Electronic prescriptions are NOT stored
+//    here; they are linked from the prescriptions table.
+// ---------------------------------------------------------------------------
+const currentMedicationSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  dose: z.string().max(100).optional(),
+  frequency: z.string().max(100).optional(),
+  startDate: isoDateSchema.optional(),
+  notes: z.string().max(1000).optional(),
+});
+
+// ---------------------------------------------------------------------------
+// 6. Medical Reports — lab results, radiology, medical documents.
+//    Files live in Cloudflare R2 (referenced by key). Structured fields are kept.
+// ---------------------------------------------------------------------------
+const labTestSchema = z.object({
+  testName: z.string().trim().min(1).max(200),
+  result: z.string().max(500).optional(),
   value: z.number().optional(),
-  unit: z.string().optional(),
-  reportedAt: z.string().min(1),
-  pdfR2Key: z.string().optional(), // PDF stored in Cloudflare R2
+  unit: z.string().max(40).optional(),
+  reportedAt: isoDateSchema,
+  pdfR2Key: z.string().optional(),
 });
 
-// Section 6 — Radiology
-export const radiologySchema = z.object({
+const radiologySchema = z.object({
   modality: z.enum(['xray', 'ct', 'mri', 'ultrasound', 'other']),
-  bodyPart: z.string().optional(),
-  report: z.string().optional(),
+  bodyPart: z.string().max(200).optional(),
+  report: z.string().max(5000).optional(),
   imageR2Key: z.string().optional(),
-  reportedAt: z.string().min(1),
+  reportedAt: isoDateSchema,
 });
 
-// Section 9 — Vital Signs
-export const vitalSignSchema = z.object({
-  recordedAt: z.string().min(1),
-  bloodPressure: z.string().optional(),
-  pulse: z.number().optional(),
-  temperature: z.number().optional(),
-  weightKg: z.number().optional(),
-  heightCm: z.number().optional(),
-  oxygenSaturation: z.number().optional(),
-});
-
-// Section 8 — Doctor Visits
-export const visitSchema = z.object({
-  visitDate: z.string().min(1),
-  symptoms: z.string().optional(),
-  diagnosis: z.string().optional(),
-  clinicalNotes: z.string().optional(),
-  treatmentPlan: z.string().optional(),
-});
-
-// Section 10 — Medical Documents
-export const documentSchema = z.object({
-  title: z.string().min(1),
+const documentSchema = z.object({
+  title: z.string().trim().min(1).max(200),
   r2Key: z.string().min(1),
-  kind: z.string().optional(),
+  kind: z.string().max(100).optional(),
 });
 
-/** Doctor-created patient record (contract §sections 1–10). */
-export const patientCreateSchema = patientBaseSchema.extend({
-  medicalHistory: medicalHistorySchema.optional(),
-  medications: z.array(medicationSchema).default([]),
+/** All clinical sections of the EHR, stored as one validated JSONB document. */
+export const ehrSectionsSchema = z.object({
+  medicalHistory: medicalHistorySchema.default({}),
+  encounters: z.array(encounterSchema).default([]),
   allergies: z.array(allergySchema).default([]),
-  vitalSigns: z.array(vitalSignSchema).default([]),
+  currentMedications: z.array(currentMedicationSchema).default([]),
   labTests: z.array(labTestSchema).default([]),
   radiology: z.array(radiologySchema).default([]),
-  visits: z.array(visitSchema).default([]),
   documents: z.array(documentSchema).default([]),
 });
+export type EhrSections = z.infer<typeof ehrSectionsSchema>;
+
+/** Doctor-created EHR record: patient information + all clinical sections. */
+export const patientCreateSchema = patientInfoSchema.extend(ehrSectionsSchema.shape);
 export type PatientCreate = z.infer<typeof patientCreateSchema>;
 
-export const patientSchema = patientCreateSchema.extend({
+/** Stored/returned record. `age` is derived from the date of birth, never stored. */
+const patientSchema = patientCreateSchema.extend({
   id: z.string().uuid(),
+  patientId: patientCodeSchema,
+  age: z.number().int().nonnegative().nullable(),
   createdAt: z.string(),
   createdBy: z.string().uuid(),
 });
 export type Patient = z.infer<typeof patientSchema>;
 
-/** PATCH body — every field optional. The patient ID is system-assigned, so it is not updatable. */
-export const patientUpdateSchema = patientCreateSchema.omit({ patientId: true }).partial();
+/** PATCH body: every field optional. Patient ID is system-assigned, never updatable. */
+export const patientUpdateSchema = patientCreateSchema.partial();
 export type PatientUpdate = z.infer<typeof patientUpdateSchema>;
 
-/** List query — optional free-text search + page. */
+/** List query: optional search across name and Patient ID Number. */
 export const patientListQuerySchema = z.object({
-  q: z.string().min(1).optional(),
-  page: z.coerce.number().int().nonnegative().default(1),
+  q: z.string().trim().min(1).max(100).optional(),
 });
-export type PatientListQuery = z.infer<typeof patientListQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Derived views
+// ---------------------------------------------------------------------------
+
+/** Whole years between a date of birth and `today` (null when DOB is unknown/invalid). */
+export function ageFromDateOfBirth(dob: string | null | undefined, today: Date = new Date()): number | null {
+  if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return null;
+  const [y, m, d] = dob.split('-').map(Number) as [number, number, number];
+  let age = today.getUTCFullYear() - y;
+  const beforeBirthday =
+    today.getUTCMonth() + 1 < m || (today.getUTCMonth() + 1 === m && today.getUTCDate() < d);
+  if (beforeBirthday) age -= 1;
+  return age >= 0 ? age : null;
+}
+
+/** Lab trends: analytes plotted over time. Extend this list to add analytes. */
+export const LAB_TREND_ANALYTES = [
+  { key: 'hba1c', label: 'HbA1c', unit: '%', aliases: ['hba1c', 'a1c', 'hemoglobin a1c', 'haemoglobin a1c', 'glycated hemoglobin'] },
+  { key: 'creatinine', label: 'Creatinine', unit: 'mg/dL', aliases: ['creatinine', 'serum creatinine', 's creatinine'] },
+  { key: 'hemoglobin', label: 'Hemoglobin', unit: 'g/dL', aliases: ['hemoglobin', 'haemoglobin', 'hgb', 'hb'] },
+] as const;

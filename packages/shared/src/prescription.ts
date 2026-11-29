@@ -1,59 +1,80 @@
 import { z } from 'zod';
-import { prescriptionStatusSchema, prescriptionItemStatusSchema } from './enums';
+import { prescriptionStatusSchema, prescriptionItemStatusSchema, genderSchema } from './enums';
 
-/** One line of a prescription: a single drug + dose + amount (e.g. number of pills). */
-export const prescriptionItemInputSchema = z.object({
+/**
+ * One medication line: a single drug, with its own instructions (dose is stated inside
+ * the instructions, so there is no separate dose field). `amount` is the quantity used
+ * by the pharmacist for dispensing; it defaults to 1 and is not shown to the doctor.
+ */
+const prescriptionItemInputSchema = z.object({
   drugId: z.string().uuid(),
-  dose: z.string().min(1),
-  amount: z.number().positive(),
+  instructions: z.string().max(1000).optional(),
+  amount: z.number().int().positive().default(1),
 });
 
-export const prescriptionCreateSchema = z.object({
-  patientId: z.string().uuid(),
+/** Patient fields on a prescription (optional). Stored as a snapshot on the prescription,
+ *  so a prescription issued without an EHR record still carries the patient details. */
+const prescriptionPatientSchema = z.object({
+  // Link to the EHR record (optional). When set, the server re-derives the snapshot from it.
+  patientId: z.string().uuid().optional(),
+  // "Patient ID Number": the system-generated record ID (not the national ID).
+  patientCode: z.string().max(64).optional(),
+  patientName: z.string().max(200).optional(),
+  patientDateOfBirth: z.string().max(20).optional(),
+  patientContactNumber: z.string().max(40).optional(),
+  patientAge: z.number().int().nonnegative().max(150).optional(),
+  patientGender: genderSchema.optional(),
+  patientWeightKg: z.number().positive().max(500).optional(),
+});
+
+export const prescriptionCreateSchema = prescriptionPatientSchema.extend({
+  prescriptionDate: z.string().max(20).optional(), // ISO date chosen by the doctor
   notes: z.string().max(2000).optional(),
   items: z.array(prescriptionItemInputSchema).min(1),
-  // Real e-prescription form fields.
+  // Prescriber identity. The backend re-derives name + doctor ID from the authenticated
+  // user, so these values are never trusted from the client.
   doctorFullName: z.string().min(1),
   hospitalName: z.string().min(1),
   doctorContactNumber: z.string().optional(),
   drugAllergies: z.string().max(2000).optional(),
-  medicationInstructions: z.string().max(2000).optional(),
-  // Confidential — doctor-only (never returned to pharmacists / limited admin views).
-  electronicSignature: z.string().optional(),
-  // Professional doctor ID. The backend overrides both this and doctorFullName from
-  // the authenticated user, so the prescriber's identity is always forced. Optional
-  // here only because the client sends it pre-filled + locked; it is not trusted.
-  doctorLicenseId: z.string().optional(),
 });
 export type PrescriptionCreate = z.infer<typeof prescriptionCreateSchema>;
 
-export const prescriptionItemSchema = prescriptionItemInputSchema.extend({
+const prescriptionItemSchema = prescriptionItemInputSchema.omit({ instructions: true }).extend({
   id: z.string().uuid(),
+  instructions: z.string().nullable(),
   status: prescriptionItemStatusSchema,
   givenBy: z.string().uuid().nullable(),
   givenAt: z.string().nullable(),
-  // Populated only by views that join the drug (e.g. pharmacist fulfillable list).
+  // drugName = stored name (full, used by pharmacist / admin).
+  // drugDisplayName = doctor-facing name with the manufacturer suffix removed.
   drugName: z.string().nullable().optional(),
+  drugDisplayName: z.string().nullable().optional(),
+  drugMolecule: z.string().nullable().optional(), // chemical / generic name
 });
 export type PrescriptionItem = z.infer<typeof prescriptionItemSchema>;
 
-export const prescriptionSchema = z.object({
+const prescriptionSchema = z.object({
   id: z.string().uuid(),
   prescriptionCode: z.string().optional(), // human-facing Prescription ID
-  patientId: z.string().uuid(),
+  patientId: z.string().uuid().nullable(),
+  patientCode: z.string().nullable(),
+  patientName: z.string().nullable(),
+  patientDateOfBirth: z.string().nullable(),
+  patientContactNumber: z.string().nullable(),
+  patientAge: z.number().nullable(),
+  patientGender: z.string().nullable(),
+  patientWeightKg: z.number().nullable(),
+  prescriptionDate: z.string().nullable(),
   doctorId: z.string().uuid(),
   status: prescriptionStatusSchema,
   notes: z.string().nullable(),
   doctorFullName: z.string().nullable(),
+  doctorLicenseId: z.string().nullable(), // Doctor ID
   hospitalName: z.string().nullable(),
   doctorContactNumber: z.string().nullable(),
   drugAllergies: z.string().nullable(),
-  medicationInstructions: z.string().nullable(),
-  electronicSignature: z.string().nullable(), // confidential, doctor-only
-  doctorLicenseId: z.string().nullable().optional(),
-  // Patient name only — no other patient PHI. Shown on the pharmacist fulfillable
-  // list so the pharmacist can identify the right person without seeing the record.
-  patientName: z.string().nullable().optional(),
+  electronicSignature: z.string().nullable(),
   issuedAt: z.string(),
   items: z.array(prescriptionItemSchema),
 });
@@ -61,11 +82,24 @@ export type Prescription = z.infer<typeof prescriptionSchema>;
 
 /** Pharmacist marks items as given; prescription stays active until ALL items are given. */
 export const dispenseInputSchema = z.object({
-  pharmacistId: z.string().uuid(),
+  pharmacistId: z.string().uuid().optional(), // ignored: the authenticated user is the dispenser
   itemIds: z.array(z.string().uuid()).min(1),
 });
-export type DispenseInput = z.infer<typeof dispenseInputSchema>;
 
-/** Correcting a prescription creates a new version (old one is cancelled + audited). */
-export const prescriptionReviseSchema = prescriptionCreateSchema.omit({ patientId: true });
+/** Correcting a prescription creates a new version. The patient is kept from the original. */
+export const prescriptionReviseSchema = prescriptionCreateSchema.omit({
+  patientId: true,
+  patientCode: true,
+  patientName: true,
+  patientDateOfBirth: true,
+  patientContactNumber: true,
+  patientAge: true,
+  patientGender: true,
+  patientWeightKg: true,
+});
 export type PrescriptionRevise = z.infer<typeof prescriptionReviseSchema>;
+
+/** Pharmacist search: by Prescription ID or Patient ID Number ONLY. No name search. */
+export const fulfillableQuerySchema = z.object({
+  q: z.string().trim().min(1).max(64).optional(),
+});

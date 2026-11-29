@@ -1,9 +1,15 @@
 import { db } from '../../db/client';
 import { prescriptions, prescriptionItems, drugs, users, patients } from '../../db/schema';
-import { eq, and, isNull, desc, inArray, or, ilike } from 'drizzle-orm';
+import { eq, and, isNull, desc, inArray, or, sql } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
-import type { PrescriptionCreate, PrescriptionRevise, Prescription, Role } from '@aorta-iq/shared';
-import { computePrescriptionStatus } from '../pharmacist/service';
+import {
+  ageFromDateOfBirth,
+  displayDrugName,
+  type PrescriptionCreate,
+  type PrescriptionRevise,
+  type Prescription,
+  type PrescriptionItem,
+} from '@aorta-iq/shared';
 
 /** Human-facing Prescription ID, e.g. RX-2026-482913. */
 export function makePrescriptionCode(): string {
@@ -19,48 +25,108 @@ export function drugsAccountedFor(found: { id: string }[], ids: string[]): boole
   return requested.size === foundIds.size && ids.every((id) => foundIds.has(id));
 }
 
-export function serialize(
-  rx: typeof prescriptions.$inferSelect,
-  items: (typeof prescriptionItems.$inferSelect & { drugName?: string | null })[],
-  role: Role,
-  patientName?: string | null,
-): Prescription {
-  // Admins get an oversight-only view: the prescriber's identity (name + ID) plus
-  // the patient pointer and status. No clinical PHI (drugs, notes, allergies,
-  // instructions, contact, signature).
-  const limited = role === 'admin';
+type PrescriptionRow = typeof prescriptions.$inferSelect;
+type ItemRow = typeof prescriptionItems.$inferSelect & {
+  drugName?: string | null;
+  drugMolecule?: string | null;
+};
+
+/**
+ * Full prescription view. Visibility is the same for every role that can open it
+ * (doctor, pharmacist, admin): the client decided that nothing is hidden from the
+ * pharmacist or admin. Role-based limits are enforced by the routes, not here.
+ */
+export function serialize(rx: PrescriptionRow, items: ItemRow[]): Prescription {
   return {
     id: rx.id,
     prescriptionCode: rx.prescriptionCode ?? undefined,
-    patientId: rx.patientId,
+    patientId: rx.patientId ?? null,
+    patientCode: rx.patientCode ?? null,
+    patientName: rx.patientName ?? null,
+    patientDateOfBirth: rx.patientDateOfBirth ?? null,
+    patientContactNumber: rx.patientContactNumber ?? null,
+    patientAge: rx.patientAge ?? null,
+    patientGender: rx.patientGender ?? null,
+    patientWeightKg: rx.patientWeightKg == null ? null : Number(rx.patientWeightKg),
+    prescriptionDate: rx.prescriptionDate ?? null,
     doctorId: rx.doctorId,
     status: rx.status,
-    // Patient name only — the minimum needed to identify the person at the counter.
-    // No other patient PHI is ever exposed to the pharmacist.
-    patientName: patientName ?? null,
-    notes: limited ? null : rx.notes,
-    // Prescriber identity is shown to admins (it's who signed it, not patient PHI).
+    notes: rx.notes,
     doctorFullName: rx.doctorFullName,
     doctorLicenseId: rx.doctorLicenseId ?? null,
-    hospitalName: limited ? null : rx.hospitalName,
-    doctorContactNumber: limited ? null : rx.doctorContactNumber,
-    drugAllergies: limited ? null : rx.drugAllergies,
-    medicationInstructions: limited ? null : rx.medicationInstructions,
-    // Confidential doctor-only field — never returned to pharmacists or admins.
-    electronicSignature: role === 'pharmacist' || limited ? null : rx.electronicSignature,
+    hospitalName: rx.hospitalName,
+    doctorContactNumber: rx.doctorContactNumber,
+    drugAllergies: rx.drugAllergies,
+    electronicSignature: rx.electronicSignature,
     issuedAt: rx.issuedAt.toISOString(),
-    // Admins see no drug line-items.
-    items: limited ? [] : items.map((it) => ({
-      id: it.id,
-      drugId: it.drugId,
-      dose: it.dose,
-      amount: it.amount,
-      status: it.status,
-      givenBy: it.givenBy,
-      givenAt: it.givenAt ? it.givenAt.toISOString() : null,
-      // Drug name joined for the pharmacist view; falls back to the id if missing.
-      drugName: it.drugName ?? null,
-    })),
+    items: items.map(
+      (it): PrescriptionItem => ({
+        id: it.id,
+        drugId: it.drugId,
+        instructions: it.instructions ?? null,
+        amount: it.amount,
+        status: it.status,
+        givenBy: it.givenBy,
+        givenAt: it.givenAt ? it.givenAt.toISOString() : null,
+        drugName: it.drugName ?? null,
+        drugDisplayName: it.drugName ? displayDrugName(it.drugName) : null,
+        drugMolecule: it.drugMolecule ?? null,
+      }),
+    ),
+  };
+}
+
+/** Line items for one prescription, with the drug name + chemical name joined in. */
+async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
+  const rows = await db
+    .select({ item: prescriptionItems, drugName: drugs.name, drugMolecule: drugs.molecule })
+    .from(prescriptionItems)
+    .leftJoin(drugs, eq(prescriptionItems.drugId, drugs.id))
+    .where(eq(prescriptionItems.prescriptionId, prescriptionId));
+  return rows.map((r) => ({ ...r.item, drugName: r.drugName, drugMolecule: r.drugMolecule }));
+}
+
+/**
+ * Patient snapshot for a prescription. When an EHR record is linked, its details are the
+ * source of truth (the server re-derives them; the client cannot override them). Age and
+ * weight are entered on the prescription itself.
+ */
+async function resolvePatientSnapshot(input: PrescriptionCreate) {
+  const base = {
+    patientId: null as string | null,
+    patientCode: input.patientCode ?? null,
+    patientName: input.patientName ?? null,
+    patientDateOfBirth: input.patientDateOfBirth ?? null,
+    patientContactNumber: input.patientContactNumber ?? null,
+    patientAge: input.patientAge ?? null,
+    patientGender: input.patientGender ?? null,
+    patientWeightKg: input.patientWeightKg ?? null,
+  };
+  if (!input.patientId) return base;
+  const [pt] = await db
+    .select({
+      id: patients.id,
+      patientId: patients.patientId,
+      name: patients.name,
+      dateOfBirth: patients.dateOfBirth,
+      gender: patients.gender,
+      contactNumber: patients.contactNumber,
+    })
+    .from(patients)
+    .where(and(eq(patients.id, input.patientId), isNull(patients.deletedAt)))
+    .limit(1);
+  if (!pt) throw Object.assign(new Error('unknown_patient'), { statusCode: 400 });
+  return {
+    patientId: pt.id,
+    patientCode: pt.patientId,
+    patientName: pt.name,
+    // Linked patients: the record is the source of truth for identity fields, and age is
+    // derived from the date of birth (never trusted from the client).
+    patientDateOfBirth: pt.dateOfBirth ?? base.patientDateOfBirth,
+    patientContactNumber: pt.contactNumber ?? base.patientContactNumber,
+    patientAge: pt.dateOfBirth ? ageFromDateOfBirth(pt.dateOfBirth) : base.patientAge,
+    patientGender: pt.gender ?? base.patientGender,
+    patientWeightKg: base.patientWeightKg,
   };
 }
 
@@ -71,9 +137,9 @@ export async function createPrescription(input: PrescriptionCreate, doctorId: st
   if (!drugsAccountedFor(found, ids)) {
     throw Object.assign(new Error('unknown_drug'), { statusCode: 400 });
   }
+  const snapshot = await resolvePatientSnapshot(input);
   // Re-derive the prescriber's identity from the authenticated user so the
-  // "signature" can never be spoofed from the client body. The form may send the
-  // same values (pre-filled + locked), but the server is the source of truth.
+  // "signature" can never be spoofed from the client body.
   const [doc] = await db
     .select({ fullName: users.fullName, doctorId: users.doctorId })
     .from(users)
@@ -83,17 +149,18 @@ export async function createPrescription(input: PrescriptionCreate, doctorId: st
     .insert(prescriptions)
     .values({
       prescriptionCode: makePrescriptionCode(),
-      patientId: input.patientId,
+      ...snapshot,
+      prescriptionDate: input.prescriptionDate ?? null,
       doctorId,
       status: 'active',
       notes: input.notes ?? null,
-      doctorFullName: doc?.fullName ?? input.doctorFullName,
+      doctorFullName: doc?.fullName || input.doctorFullName,
       doctorLicenseId: doc?.doctorId ?? null,
       hospitalName: input.hospitalName,
       doctorContactNumber: input.doctorContactNumber ?? null,
       drugAllergies: input.drugAllergies ?? null,
-      medicationInstructions: input.medicationInstructions ?? null,
-      electronicSignature: input.electronicSignature ?? null,
+      // The doctor's electronic signature is their Doctor ID, derived here, never from the body.
+      electronicSignature: doc?.doctorId ?? null,
     })
     .returning();
   if (!rx) throw Object.assign(new Error('insert_failed'), { statusCode: 500 });
@@ -101,39 +168,35 @@ export async function createPrescription(input: PrescriptionCreate, doctorId: st
     input.items.map((i) => ({
       prescriptionId: rx.id,
       drugId: i.drugId,
-      dose: i.dose,
+      dose: '', // dose is stated in the instructions; column kept for legacy rows
+      instructions: i.instructions ?? null,
       amount: i.amount,
       status: 'pending' as const,
     })),
   );
-  await audit(doctorId, 'prescription_create', 'prescriptions', rx.id, { patientId: input.patientId });
-  return (await getPrescription(rx.id, 'doctor'))!;
+  await audit(doctorId, 'prescription_create', 'prescriptions', rx.id, {
+    patientId: snapshot.patientId,
+    withoutPatient: !snapshot.patientId,
+  });
+  return (await getPrescription(rx.id))!;
 }
 
-/** Line items for one prescription, with the drug name joined in (server-side, so
- *  clients never depend on the drug-search list to resolve names). */
-async function loadItemsWithNames(prescriptionId: string) {
-  const rows = await db
-    .select({ item: prescriptionItems, drugName: drugs.name })
-    .from(prescriptionItems)
-    .leftJoin(drugs, eq(prescriptionItems.drugId, drugs.id))
-    .where(eq(prescriptionItems.prescriptionId, prescriptionId));
-  return rows.map((r) => ({ ...r.item, drugName: r.drugName }));
-}
-
-export async function getPrescription(id: string, viewerRole: Role): Promise<Prescription | null> {
+export async function getPrescription(id: string): Promise<Prescription | null> {
   const [rx] = await db.select().from(prescriptions).where(eq(prescriptions.id, id)).limit(1);
   if (!rx) return null;
   const items = await loadItemsWithNames(id);
-  return serialize(rx, items, viewerRole);
+  return serialize(rx, items);
 }
 
-export async function listPrescriptions(viewerRole: Role, _viewerId: string, patientId?: string): Promise<Prescription[]> {
-  // Doctors, pharmacists and admins all receive the full clinic-wide list. Doctors
-  // and admins see PHI (patient id + signature); pharmacists have the signature
-  // stripped in serialize(). Previously doctors were limited to their own
-  // prescriptions — now they can see every prescription for continuity of care.
-  // An optional patientId narrows the list to one patient (doctor's workspace).
+/** Raw row, used by revise so the patient snapshot is carried over. */
+export async function getPrescriptionRow(id: string): Promise<PrescriptionRow | null> {
+  const [rx] = await db.select().from(prescriptions).where(eq(prescriptions.id, id)).limit(1);
+  return rx ?? null;
+}
+
+export async function listPrescriptions(patientId?: string): Promise<Prescription[]> {
+  // Doctors, pharmacists and admins all receive the full clinic-wide list (continuity
+  // of care). An optional patientId narrows the list to one patient.
   const conds = [isNull(prescriptions.deletedAt)];
   if (patientId) conds.push(eq(prescriptions.patientId, patientId));
   const rows = await db
@@ -143,51 +206,44 @@ export async function listPrescriptions(viewerRole: Role, _viewerId: string, pat
     .orderBy(desc(prescriptions.issuedAt));
   const out: Prescription[] = [];
   for (const rx of rows) {
-    const items = await loadItemsWithNames(rx.id);
-    out.push(serialize(rx, items, viewerRole));
+    out.push(serialize(rx, await loadItemsWithNames(rx.id)));
   }
   return out;
 }
 
 /**
- * Prescriptions the pharmacist can still fulfill: status `active` or `partial`
- * (never `completed` or `cancelled`). A `completed` prescription has been fully
- * dispensed and therefore drops out of this list — but it is NOT deleted, so it
- * remains in the patient's history (S3) and is still auditable.
- *
- * `patientNameQuery` does a case-insensitive prefix/contains search on the
- * patient's name so the pharmacist can find a prescription by the person's name
- * without ever loading the patient record (PHI stays out of the pharmacist's view).
+ * Search condition for the pharmacist's fulfilment list: matches the Prescription ID or
+ * the Patient ID Number ONLY. The patient's name is never searchable from the pharmacist
+ * side. Exact, case-insensitive match on both IDs.
  */
-export async function listFulfillablePrescriptions(patientNameQuery?: string): Promise<Prescription[]> {
+export function fulfillableSearchCondition(q: string) {
+  const v = q.trim();
+  return or(
+    sql`upper(${prescriptions.prescriptionCode}) = upper(${v})`,
+    sql`upper(${prescriptions.patientCode}) = upper(${v})`,
+  );
+}
+
+/**
+ * Prescriptions the pharmacist can still fulfil: status `active` or `partial`
+ * (never `completed` or `cancelled`). Optional `q` = Prescription ID or Patient ID Number.
+ */
+export async function listFulfillablePrescriptions(q?: string): Promise<Prescription[]> {
   const conds = [
     or(eq(prescriptions.status, 'active'), eq(prescriptions.status, 'partial')),
     isNull(prescriptions.deletedAt),
   ];
-  if (patientNameQuery) conds.push(ilike(patients.name, `%${patientNameQuery}%`));
+  if (q) conds.push(fulfillableSearchCondition(q)!);
 
   const rows = await db
-    .select({ rx: prescriptions, patientName: patients.name })
+    .select()
     .from(prescriptions)
-    .leftJoin(patients, eq(prescriptions.patientId, patients.id))
     .where(and(...conds))
     .orderBy(desc(prescriptions.issuedAt));
 
   const out: Prescription[] = [];
-  for (const { rx, patientName } of rows) {
-    const itemRows = await db
-      .select({ item: prescriptionItems, drugName: drugs.name })
-      .from(prescriptionItems)
-      .leftJoin(drugs, eq(prescriptionItems.drugId, drugs.id))
-      .where(eq(prescriptionItems.prescriptionId, rx.id));
-    out.push(
-      serialize(
-        rx,
-        itemRows.map((r) => ({ ...r.item, drugName: r.drugName })),
-        'pharmacist',
-        patientName,
-      ),
-    );
+  for (const rx of rows) {
+    out.push(serialize(rx, await loadItemsWithNames(rx.id)));
   }
   return out;
 }
@@ -203,12 +259,11 @@ export async function cancelPrescription(id: string, actorId: string) {
   return rx;
 }
 
-export type DeleteResult = 'deleted' | 'not_found' | 'forbidden' | 'already_dispensed';
+type DeleteResult = 'deleted' | 'not_found' | 'forbidden' | 'already_dispensed';
 
 /**
- * Soft-delete a prescription (sets deleted_at; the row is kept for audit, and the DB
- * guardrail forbids real deletes anyway). Only the prescribing doctor may delete it,
- * and never once any line has been handed to the patient.
+ * Soft-delete a prescription (sets deleted_at; the row is kept for audit). Only the
+ * prescribing doctor may delete it, and never once any line has been handed to the patient.
  */
 export async function deletePrescription(id: string, actorId: string): Promise<DeleteResult> {
   const [rx] = await db
@@ -225,11 +280,24 @@ export async function deletePrescription(id: string, actorId: string): Promise<D
   return 'deleted';
 }
 
-/** Correction: new version (old cancelled + audited). Append-only after issue. */
+/** Correction: new version (old cancelled + audited). The patient snapshot is carried over. */
 export async function revisePrescription(originalId: string, input: PrescriptionRevise, doctorId: string) {
-  const original = await getPrescription(originalId, 'doctor');
+  const original = await getPrescriptionRow(originalId);
   if (!original) return null;
-  const created = await createPrescription({ ...input, patientId: original.patientId }, doctorId);
+  const created = await createPrescription(
+    {
+      ...input,
+      patientId: original.patientId ?? undefined,
+      patientCode: original.patientCode ?? undefined,
+      patientName: original.patientName ?? undefined,
+      patientDateOfBirth: original.patientDateOfBirth ?? undefined,
+      patientContactNumber: original.patientContactNumber ?? undefined,
+      patientAge: original.patientAge ?? undefined,
+      patientGender: (original.patientGender as PrescriptionCreate['patientGender']) ?? undefined,
+      patientWeightKg: original.patientWeightKg == null ? undefined : Number(original.patientWeightKg),
+    },
+    doctorId,
+  );
   await db.update(prescriptions).set({ status: 'cancelled' }).where(eq(prescriptions.id, originalId));
   await audit(doctorId, 'prescription_corrected', 'prescriptions', created.id, { superseded: originalId });
   return created;

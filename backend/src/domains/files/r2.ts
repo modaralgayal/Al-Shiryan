@@ -3,7 +3,7 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 /** MIME types a doctor/pharmacist may store (lab PDFs, radiology images). */
-export const ALLOWED_CONTENT_TYPES = new Set([
+const ALLOWED_CONTENT_TYPES = new Set([
   'application/pdf',
   'image/png',
   'image/jpeg',
@@ -13,7 +13,7 @@ export const ALLOWED_CONTENT_TYPES = new Set([
 
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20 MB
 
-export function r2Enabled(): boolean {
+function r2Enabled(): boolean {
   return !!(
     process.env.R2_ACCOUNT_ID &&
     process.env.R2_ACCESS_KEY_ID &&
@@ -38,12 +38,12 @@ function s3Client(): S3Client {
   });
 }
 
-export interface UploadValidation {
+interface UploadValidation {
   ok: true;
   key: string;
   contentType: string;
 }
-export type UploadCheck = UploadValidation | { ok: false; error: 'unsupported_content_type' | 'file_too_large' };
+type UploadCheck = UploadValidation | { ok: false; error: 'unsupported_content_type' | 'file_too_large' };
 
 /** Pure: validate MIME + size and derive a safe object key. No network. */
 export function validateUpload(

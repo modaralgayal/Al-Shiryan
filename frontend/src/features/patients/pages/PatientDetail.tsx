@@ -1,0 +1,584 @@
+import { useState, type ReactNode } from 'react';
+import { useParams } from 'react-router-dom';
+import { useForm } from 'react-hook-form';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useTranslation } from 'react-i18next';
+import { api } from '../../../shared/lib/api';
+import { useAuth } from '../../../shared/lib/useAuth';
+
+type Row = Record<string, unknown>;
+
+type PatientRecord = {
+  id: string;
+  patientId: string;
+  name: string;
+  gender: string;
+  dateOfBirth: string;
+  contactNumber: string;
+  age: number | null;
+  medicalHistory?: { chronicDiseases?: string; previousDiseases?: string; surgeries?: string };
+  encounters?: Row[];
+  allergies?: Row[];
+  currentMedications?: Row[];
+  labTests?: Row[];
+  radiology?: Row[];
+  documents?: Row[];
+};
+
+type Prescription = {
+  id: string;
+  prescriptionCode: string | null;
+  status: string;
+  issuedAt: string;
+  doctorFullName: string | null;
+  items: { drugName: string | null; amount: number; status: string }[];
+};
+
+type TimelineEvent = { kind: string; date: string; title: string; detail?: string };
+type LabSeries = { key: string; label: string; unit: string | null; points: { date: string; value: number }[] };
+
+const TABS = ['info', 'encounters', 'allergies', 'medications', 'reports', 'timeline', 'labs', 'qr'] as const;
+type Tab = (typeof TABS)[number];
+
+export default function PatientDetail() {
+  const { id = '' } = useParams();
+  const { t } = useTranslation();
+  const { user } = useAuth();
+  const qc = useQueryClient();
+  const canWrite = user?.role === 'doctor';
+  const [tab, setTab] = useState<Tab>('info');
+
+  const detail = useQuery({
+    queryKey: ['patient', id],
+    queryFn: () =>
+      api.get<{ patient: PatientRecord; electronicPrescriptions: Prescription[] }>(`/api/patients/${id}`),
+  });
+
+  const patch = useMutation({
+    mutationFn: (body: Row) => api.patch<{ patient: PatientRecord }>(`/api/patients/${id}`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient', id] });
+      qc.invalidateQueries({ queryKey: ['timeline', id] });
+      qc.invalidateQueries({ queryKey: ['labs', id] });
+    },
+  });
+
+  if (detail.isLoading) return <p className="text-sm text-slate-500">{t('loading')}</p>;
+  if (detail.isError || !detail.data) return <p className="text-sm text-red-600">{t('notFound')}</p>;
+
+  const p = detail.data.patient;
+  const rx = detail.data.electronicPrescriptions;
+
+  // Add a new entry to one array section. The backend merges sections, so we send the full array.
+  const addTo = (section: string, entry: Row) => {
+    const current = (p as unknown as Record<string, Row[] | undefined>)[section] ?? [];
+    patch.mutate({ [section]: [...current, entry] });
+  };
+
+  return (
+    <div className="space-y-6">
+      <header>
+        <h2 className="text-2xl font-semibold">{p.name}</h2>
+        <p className="text-sm text-slate-600">
+          <span dir="ltr">{p.patientId}</span> · {p.age ?? '—'} {t('yearsShort')} · {t(`gender_${p.gender}`)} ·{' '}
+          <span dir="ltr">{p.dateOfBirth}</span>
+        </p>
+        {!canWrite && <p className="mt-2 rounded bg-slate-100 px-3 py-2 text-sm">{t('readOnlyRecord')}</p>}
+      </header>
+
+      <nav className="flex flex-wrap gap-2" role="tablist">
+        {TABS.filter((k) => k !== 'qr' || canWrite).map((k) => (
+          <button
+            key={k}
+            role="tab"
+            aria-selected={tab === k}
+            onClick={() => setTab(k)}
+            className={`rounded-full border px-3 py-1 text-sm ${tab === k ? 'bg-brand-700 text-white' : 'bg-white'}`}
+          >
+            {t(`ehrTab_${k}`)}
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'info' && (
+        <Panel title={t('ehrTab_info')}>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <Field label={t('contactNumber')} value={p.contactNumber} />
+            <Field label={t('dateOfBirth')} value={p.dateOfBirth} />
+          </dl>
+          <h4 className="mt-6 font-semibold">{t('medicalHistory')}</h4>
+          <MedicalHistoryForm
+            initial={p.medicalHistory ?? {}}
+            disabled={!canWrite}
+            onSave={(v) => patch.mutate({ medicalHistory: v })}
+          />
+        </Panel>
+      )}
+
+      {tab === 'encounters' && (
+        <Panel title={t('ehrTab_encounters')}>
+          {canWrite && (
+            <AddEntry
+              fields={[
+                { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
+                { name: 'symptoms', label: 'symptoms' },
+                { name: 'diagnosis', label: 'diagnosis' },
+                { name: 'treatment', label: 'treatment' },
+                { name: 'clinicalNotes', label: 'clinicalNotes', wide: true },
+                { name: 'followUp', label: 'followUp' },
+              ]}
+              pending={patch.isPending}
+              onAdd={(v) => addTo('encounters', v)}
+            />
+          )}
+          <Items items={p.encounters ?? []} empty={t('noEntries')} render={(e) => [e.visitDate, e.diagnosis, e.symptoms]} />
+        </Panel>
+      )}
+
+      {tab === 'allergies' && (
+        <Panel title={t('ehrTab_allergies')}>
+          {canWrite && (
+            <AddEntry
+              fields={[
+                { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
+                { name: 'substance', label: 'substance', required: true },
+                { name: 'reaction', label: 'reaction' },
+                { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
+              ]}
+              pending={patch.isPending}
+              onAdd={(v) => addTo('allergies', v)}
+            />
+          )}
+          <Items items={p.allergies ?? []} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} />
+        </Panel>
+      )}
+
+      {tab === 'medications' && (
+        <Panel title={t('ehrTab_medications')}>
+          {canWrite && (
+            <AddEntry
+              fields={[
+                { name: 'name', label: 'medicationName', required: true },
+                { name: 'dose', label: 'dose' },
+                { name: 'frequency', label: 'frequency' },
+                { name: 'startDate', label: 'startDate', type: 'date' },
+                { name: 'notes', label: 'notes', wide: true },
+              ]}
+              pending={patch.isPending}
+              onAdd={(v) => addTo('currentMedications', v)}
+            />
+          )}
+          <Items items={p.currentMedications ?? []} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} />
+
+          <h4 className="mt-6 font-semibold">{t('electronicPrescriptions')}</h4>
+          {rx.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
+          <ul className="divide-y text-sm">
+            {rx.map((r) => (
+              <li key={r.id} className="py-2">
+                <span dir="ltr" className="font-medium">{r.prescriptionCode ?? r.id.slice(0, 8)}</span>{' '}
+                · {new Date(r.issuedAt).toLocaleDateString()} · {t(`rxStatus_${r.status}`)}
+                <div className="text-slate-600">{r.items.map((i) => i.drugName ?? '—').join(', ')}</div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {tab === 'reports' && (
+        <Panel title={t('ehrTab_reports')}>
+          <h4 className="font-semibold">{t('labResults')}</h4>
+          {canWrite && (
+            <AddEntry
+              fields={[
+                { name: 'testName', label: 'testName', required: true },
+                { name: 'value', label: 'value', type: 'number' },
+                { name: 'unit', label: 'unit' },
+                { name: 'result', label: 'resultText' },
+                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
+              ]}
+              numeric={['value']}
+              pending={patch.isPending}
+              onAdd={(v) => addTo('labTests', v)}
+            />
+          )}
+          <Items items={p.labTests ?? []} empty={t('noEntries')} render={(l) => [l.testName, l.value ?? l.result, l.unit, l.reportedAt]} />
+
+          <h4 className="mt-6 font-semibold">{t('radiology')}</h4>
+          {canWrite && (
+            <AddEntry
+              fields={[
+                { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
+                { name: 'bodyPart', label: 'bodyPart' },
+                { name: 'report', label: 'report', wide: true },
+                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
+              ]}
+              pending={patch.isPending}
+              onAdd={(v) => addTo('radiology', v)}
+            />
+          )}
+          <Items items={p.radiology ?? []} empty={t('noEntries')} render={(r) => [r.modality, r.bodyPart, r.reportedAt]} />
+
+          <h4 className="mt-6 font-semibold">{t('documents')}</h4>
+          <DocumentsSection
+            documents={p.documents ?? []}
+            canWrite={canWrite}
+            pending={patch.isPending}
+            onAdd={(entry) => addTo('documents', entry)}
+          />
+        </Panel>
+      )}
+
+      {tab === 'timeline' && <TimelinePanel id={id} />}
+      {tab === 'labs' && <LabTrendsPanel id={id} />}
+      {tab === 'qr' && canWrite && <QrPanel id={id} />}
+
+      {patch.isError && <p className="text-sm text-red-600">{(patch.error as Error).message}</p>}
+    </div>
+  );
+}
+
+/**
+ * Lab PDFs, radiology images and other medical documents. Files go straight to Cloudflare R2
+ * through a presigned PUT URL; only the object key is saved on the patient record.
+ * Download uses a short-lived presigned GET URL, so files are never public.
+ */
+function DocumentsSection({
+  documents,
+  canWrite,
+  pending,
+  onAdd,
+}: {
+  documents: Row[];
+  canWrite: boolean;
+  pending: boolean;
+  onAdd: (entry: Row) => void;
+}) {
+  const { t } = useTranslation();
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const upload = async (file: File) => {
+    setError(null);
+    if (!title.trim()) {
+      setError(t('documentTitleRequired'));
+      return;
+    }
+    setBusy(true);
+    try {
+      const { key, putUrl } = await api.post<{ key: string; putUrl: string }>('/api/files/presign-upload', {
+        fileName: file.name,
+        contentType: file.type || 'application/octet-stream',
+        size: file.size,
+      });
+      const put = await fetch(putUrl, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      });
+      if (!put.ok) throw new Error(t('uploadFailed'));
+      onAdd({ title: title.trim(), r2Key: key, kind: file.type || undefined });
+      setTitle('');
+    } catch (e) {
+      setError((e as Error).message || t('uploadFailed'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const download = async (key: string) => {
+    try {
+      const { getUrl } = await api.get<{ getUrl: string }>(`/api/files/presign-download?key=${encodeURIComponent(key)}`);
+      window.open(getUrl, '_blank', 'noopener');
+    } catch (e) {
+      setError((e as Error).message || t('downloadFailed'));
+    }
+  };
+
+  return (
+    <div className="space-y-3">
+      {canWrite && (
+        <div className="grid gap-3 rounded border bg-slate-50 p-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label className="block text-sm" htmlFor="doc-title">
+              {t('documentTitle')}
+            </label>
+            <input
+              id="doc-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="mt-1 w-full rounded border px-2 py-1.5"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="block text-sm" htmlFor="doc-file">
+              {t('uploadFile')}
+            </label>
+            <input
+              id="doc-file"
+              type="file"
+              accept="application/pdf,image/jpeg,image/png,image/webp"
+              disabled={busy || pending}
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (f) void upload(f);
+              }}
+              className="mt-1 block w-full text-sm"
+            />
+            {busy && <p className="mt-1 text-xs text-slate-500">{t('uploading')}</p>}
+          </div>
+        </div>
+      )}
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      {documents.length === 0 ? (
+        <p className="text-sm text-slate-500">{t('noEntries')}</p>
+      ) : (
+        <ul className="divide-y text-sm">
+          {documents.map((d, i) => (
+            <li key={i} className="flex items-center justify-between gap-3 py-2">
+              <span>{String(d.title ?? '')}</span>
+              {typeof d.r2Key === 'string' && (
+                <button type="button" onClick={() => void download(d.r2Key as string)} className="text-brand-700 underline">
+                  {t('download')}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Panel({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-lg border bg-white p-4">
+      <h3 className="text-lg font-semibold">{title}</h3>
+      {children}
+    </section>
+  );
+}
+
+function Field({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-slate-500">{label}</dt>
+      <dd>{value || '—'}</dd>
+    </div>
+  );
+}
+
+function Items({ items, render, empty }: { items: Row[]; render: (r: Row) => unknown[]; empty: string }) {
+  if (items.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+  return (
+    <ul className="divide-y text-sm">
+      {items.map((r, i) => (
+        <li key={i} className="py-2">
+          {render(r)
+            .filter((x) => x !== undefined && x !== null && x !== '')
+            .map(String)
+            .join(' · ')}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type FieldSpec = {
+  name: string;
+  label: string;
+  type?: 'text' | 'date' | 'number' | 'select';
+  options?: string[];
+  required?: boolean;
+  wide?: boolean;
+};
+
+/** Generic "add one entry" form. Empty optional fields are dropped so the schema defaults apply. */
+function AddEntry({
+  fields,
+  onAdd,
+  pending,
+  numeric = [],
+}: {
+  fields: FieldSpec[];
+  onAdd: (entry: Row) => void;
+  pending: boolean;
+  numeric?: string[];
+}) {
+  const { t } = useTranslation();
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<Record<string, string>>();
+  return (
+    <form
+      className="grid gap-3 rounded border bg-slate-50 p-3 sm:grid-cols-2"
+      onSubmit={handleSubmit((v) => {
+        const entry: Row = {};
+        for (const [k, x] of Object.entries(v)) {
+          if (x === '' || x === undefined) continue;
+          entry[k] = numeric.includes(k) ? Number(x) : x;
+        }
+        onAdd(entry);
+        reset();
+      })}
+    >
+      {fields.map((f) => (
+        <div key={f.name} className={f.wide ? 'sm:col-span-2' : ''}>
+          <label className="block text-sm" htmlFor={`add-${f.name}`}>
+            {t(f.label)}
+            {f.required && ' *'}
+          </label>
+          {f.type === 'select' ? (
+            <select id={`add-${f.name}`} {...register(f.name, { required: !!f.required })} className="mt-1 w-full rounded border px-2 py-1.5">
+              <option value="">—</option>
+              {f.options?.map((o) => (
+                <option key={o} value={o}>{t(`opt_${o}`)}</option>
+              ))}
+            </select>
+          ) : (
+            <input
+              id={`add-${f.name}`}
+              type={f.type ?? 'text'}
+              step={f.type === 'number' ? 'any' : undefined}
+              {...register(f.name, { required: !!f.required })}
+              className="mt-1 w-full rounded border px-2 py-1.5"
+            />
+          )}
+          {errors[f.name] && <p className="text-xs text-red-600">{t('requiredField')}</p>}
+        </div>
+      ))}
+      <div className="sm:col-span-2">
+        <button disabled={pending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
+          {t('add')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function MedicalHistoryForm({
+  initial,
+  disabled,
+  onSave,
+}: {
+  initial: { chronicDiseases?: string; previousDiseases?: string; surgeries?: string };
+  disabled: boolean;
+  onSave: (v: { chronicDiseases?: string; previousDiseases?: string; surgeries?: string }) => void;
+}) {
+  const { t } = useTranslation();
+  const { register, handleSubmit } = useForm({ defaultValues: initial });
+  const area = (name: 'chronicDiseases' | 'previousDiseases' | 'surgeries', label: string) => (
+    <div>
+      <label className="block text-sm" htmlFor={`mh-${name}`}>{t(label)}</label>
+      <textarea id={`mh-${name}`} rows={2} disabled={disabled} {...register(name)} className="mt-1 w-full rounded border px-2 py-1.5 disabled:bg-slate-50" />
+    </div>
+  );
+  return (
+    <form className="space-y-3" onSubmit={handleSubmit((v) => onSave(v))}>
+      {area('chronicDiseases', 'chronicDiseases')}
+      {area('previousDiseases', 'previousDiseases')}
+      {area('surgeries', 'surgeries')}
+      {!disabled && (
+        <button className="rounded bg-brand-700 px-4 py-2 text-sm text-white">{t('save')}</button>
+      )}
+    </form>
+  );
+}
+
+function TimelinePanel({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const q = useQuery({
+    queryKey: ['timeline', id],
+    queryFn: () => api.get<{ events: TimelineEvent[] }>(`/api/patients/${id}/timeline`),
+  });
+  return (
+    <Panel title={t('ehrTab_timeline')}>
+      {q.data?.events.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
+      <ol className="space-y-3 border-s-2 ps-4 text-sm">
+        {(q.data?.events ?? []).map((e, i) => (
+          <li key={i}>
+            <span className="text-slate-500" dir="ltr">{e.date}</span> · <span className="font-medium">{t(`timeline_${e.kind}`)}</span>
+            <div>{e.title}</div>
+            {e.detail && <div className="text-slate-600">{e.detail}</div>}
+          </li>
+        ))}
+      </ol>
+    </Panel>
+  );
+}
+
+function LabTrendsPanel({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const q = useQuery({
+    queryKey: ['labs', id],
+    queryFn: () => api.get<{ series: LabSeries[] }>(`/api/patients/${id}/lab-trends`),
+  });
+  return (
+    <Panel title={t('ehrTab_labs')}>
+      <div className="grid gap-6 md:grid-cols-3">
+        {(q.data?.series ?? []).map((s) => (
+          <div key={s.key}>
+            <h4 className="font-semibold">{s.label} {s.unit && <span className="text-sm text-slate-500">({s.unit})</span>}</h4>
+            <Sparkline points={s.points} />
+            {s.points.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
+/** Minimal dependency-free line chart. Points are already sorted oldest first. */
+function Sparkline({ points }: { points: { date: string; value: number }[] }) {
+  if (points.length === 0) return <div className="h-24 rounded bg-slate-50" />;
+  const W = 240;
+  const H = 96;
+  const values = points.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const x = (i: number) => (points.length === 1 ? W / 2 : (i / (points.length - 1)) * (W - 8) + 4);
+  const y = (v: number) => H - 8 - ((v - min) / span) * (H - 16);
+  const d = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join(' ');
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="h-24 w-full" role="img">
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={2} className="text-brand-700" />
+      {points.map((p, i) => (
+        <circle key={p.date + i} cx={x(i)} cy={y(p.value)} r={3} className="fill-brand-700">
+          <title>{`${p.date}: ${p.value}`}</title>
+        </circle>
+      ))}
+    </svg>
+  );
+}
+
+function QrPanel({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const gen = useMutation({
+    mutationFn: () =>
+      api.post<{ url: string; qrDataUrl: string; expiresAt: string }>(`/api/qr/patients/${id}`),
+  });
+  return (
+    <Panel title={t('ehrTab_qr')}>
+      <p className="text-sm text-slate-600">{t('qrHelp')}</p>
+      <button
+        onClick={() => gen.mutate()}
+        disabled={gen.isPending}
+        className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50"
+      >
+        {t('generateQr')}
+      </button>
+      {gen.isError && <p className="text-sm text-red-600">{(gen.error as Error).message}</p>}
+      {gen.data && (
+        <div className="flex flex-wrap items-start gap-6">
+          <img src={gen.data.qrDataUrl} alt={t('patientQr')} className="h-48 w-48 rounded border bg-white p-2" />
+          <div className="text-sm">
+            <p>
+              {t('qrExpires')}: {new Date(gen.data.expiresAt).toLocaleTimeString()}
+            </p>
+            <p className="mt-2 break-all text-slate-600" dir="ltr">{gen.data.url}</p>
+          </div>
+        </div>
+      )}
+    </Panel>
+  );
+}

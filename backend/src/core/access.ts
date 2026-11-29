@@ -22,12 +22,3 @@ export function isAdminInviteAllowed(email: string | undefined, allowlist: strin
 }
 
 /** Fields stripped from a patient record when returned to a non-PHI viewer. */
-export const PATIENT_PUBLIC_FIELDS = [
-  'id',
-  'patientId',
-  'name',
-  'age',
-  'gender',
-  'dateOfBirth',
-  'weightKg',
-] as const;

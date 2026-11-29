@@ -31,7 +31,7 @@ export async function createInvite(opts: {
   return token;
 }
 
-export type RedeemedInvite = { role: Role; email: string | null };
+type RedeemedInvite = { role: Role; email: string | null };
 
 /** Read-only peek at an invite's role/email — does NOT redeem it. Used by the
  * register page to decide which professional-ID field to show. */

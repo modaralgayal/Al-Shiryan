@@ -52,6 +52,9 @@ describe('createPrescription — server-side identity lock', () => {
   it('carries the doctor license id resolved from the users table, not the body', async () => {
     db.select
       .mockImplementationOnce(() => makeChain([{ id: 'drug1' }])) // drug validation
+      .mockImplementationOnce(() =>
+        makeChain([{ id: 'p1', patientId: 'PT-1', name: 'Pt', dateOfBirth: '1990-01-01', gender: 'female', phone: null }]),
+      ) // patient snapshot (patientId given)
       .mockImplementationOnce(() => makeChain([{ fullName: 'Dr X', doctorId: 'DOC-9' }])) // users re-derivation
       .mockImplementationOnce(() => makeChain([rxRow])) // getPrescription: prescription row
       .mockImplementationOnce(() => makeChain([])); // getPrescription: items

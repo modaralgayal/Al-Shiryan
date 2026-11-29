@@ -8,7 +8,6 @@ import {
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   signOut as fbSignOut,
   type User as FbUser,
 } from 'firebase/auth';

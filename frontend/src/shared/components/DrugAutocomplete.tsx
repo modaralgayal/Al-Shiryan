@@ -1,24 +1,38 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
+import { displayDrugName, type Drug } from '@aorta-iq/shared';
 import { api } from '../lib/api';
-import type { Drug } from '@aorta-iq/shared';
 
-/** Typeahead bound to GET /api/drugs?q=. Doctor can only pick from the seeded list. */
+const labelOf = (d: Drug) => d.displayName ?? displayDrugName(d.name);
+
+/** Full text shown in the box once a drug is chosen: name, pack/strength, and molecule. */
+const fullLabelOf = (d: Drug) => {
+  const pack = d.pack || `${d.form} ${d.strength}`.trim();
+  return [labelOf(d), pack ? `(${pack})` : '', d.molecule ? `— ${d.molecule}` : ''].filter(Boolean).join(' ');
+};
+
+/** Typeahead bound to GET /api/drugs?q=. Doctor can only pick from the seeded list.
+ *  Shows the doctor-facing name (manufacturer suffix removed) and the chemical name.
+ *  `value` shows an already chosen drug (e.g. when renewing or revising). */
 export function DrugAutocomplete({
   onSelect,
   placeholder,
+  value,
 }: {
   onSelect: (d: Drug) => void;
   placeholder?: string;
+  value?: Drug | null;
 }) {
   const { t } = useTranslation();
-  const [q, setQ] = useState('');
+  // `q` drives the search. `picked` is the full text of a chosen drug, shown until the user types again.
+  const [q, setQ] = useState(value ? labelOf(value) : '');
+  const [picked, setPicked] = useState<string | null>(value ? fullLabelOf(value) : null);
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
   const { data } = useQuery({
     queryKey: ['drugs', q],
-    enabled: q.trim().length > 0,
+    enabled: open && q.trim().length > 0,
     queryFn: () => api.get<{ drugs: Drug[] }>(`/api/drugs?q=${encodeURIComponent(q)}`),
   });
   const drugs = data?.drugs ?? [];
@@ -40,8 +54,9 @@ export function DrugAutocomplete({
   return (
     <div className="relative" ref={wrapRef}>
       <input
-        value={q}
+        value={picked ?? q}
         onChange={(e) => {
+          setPicked(null);
           setQ(e.target.value);
           setOpen(true);
         }}
@@ -59,11 +74,12 @@ export function DrugAutocomplete({
                 className="w-full px-3 py-2 text-left text-sm hover:bg-slate-100"
                 onClick={() => {
                   onSelect(d);
-                  setQ(d.name);
+                  setPicked(fullLabelOf(d));
+                  setQ(labelOf(d));
                   setOpen(false);
                 }}
               >
-                {d.name}{' '}
+                <span className="font-medium">{labelOf(d)}</span>{' '}
                 <span className="text-slate-500">({d.pack || `${d.form} ${d.strength}`.trim()})</span>
                 {d.molecule && <span className="block text-xs text-slate-400">{d.molecule}</span>}
               </button>

@@ -1,4 +1,118 @@
 Schedule A: Project Description
+
+=====================================================================
+AMENDMENTS — CLIENT DECISIONS (supersede the original text below)
+Source: client demo-meeting notes + Q&A. Where this section and the original
+text conflict, THIS section wins. The original text is kept for history.
+=====================================================================
+
+PUBLIC SITE / BRANDING
+- The product name on the public site is "Medical Education Platform" (EN) everywhere
+  "Education Portal" appeared. The Medical Library nav item is superseded by this name.
+- The "Learn about how Aortaiq is making a difference" section sits directly under the
+  Hero section (moved up from the bottom of the home page).
+- Hero: full-bleed looping video (or static image) background with an overlay headline
+  and a pause/play control, in the style of the Bayer Finland reference.
+- Videos/images: Iraq / Arab-themed stock content preferred. Client will supply final media.
+- Contact section just before the footer: Name, Company, Email, Phone, Message.
+  Contact address: aortaiq@aortaiq.com.
+- Footer: logo, partners (Duodecim, Medbase; more to be added later), contact, and a
+  "Who we are" block (placeholder copy until the client supplies it).
+- Brand blue: keep the current colour until the client provides the hex value from
+  the employer.
+
+USER TYPES / PERMISSIONS
+- Pharmacist: may view EVERYTHING related to a prescription (including patient name,
+  DOB, Patient ID Number, contact). Nothing is hidden from the pharmacist. The pharmacist
+  cannot edit anything.
+- Pharmacist search: by Prescription ID OR Patient ID (the system-generated record number)
+  ONLY. No patient-name search.
+- Pharmacist electronic signature on dispensing: Name + Pharmacist ID.
+- Admin: may open the ENTIRE prescription related to a patient. This overrides the
+  earlier "limited patient records" restriction. Admin can see all doctor IDs related to
+  all prescriptions (oversight and history tracking).
+- Doctor ID: visible only to the doctor themself and to Admin. It is NOT printed on paper.
+  It IS shown on the on-screen electronic prescription, which Admin and Pharmacist can see.
+- Doctor can generate a patient QR code (doctor login required).
+
+PRESCRIPTION
+- Prescription creation is the MAIN functionality (highlighted first).
+- A prescription can be issued WITHOUT a patient record. If there is no patient record,
+  patient fields on the printed form are left blank.
+- Patient information is OPTIONAL and sits UNDER the prescription.
+- Two separate printable forms: one English, one Arabic. The printed language follows
+  the language the user has open at that moment. Each form is laid out as its own document
+  (not a mixed bilingual page).
+- Printed title: "Electronic Prescription" (EN) / الوصفة الطبية الالكترونية (AR), with the
+  bilingual introduction text as supplied by the client.
+- Form fields, exact labels (EN / AR):
+  • Prescription Date / تاريخ الوصفة الطبية
+  • Doctor's full name / الاسم الكامل للطبيب
+  • Hospital/Clinic name / اسم المستشفى/العيادة
+  • Doctor's contact number / رقم هاتف الطبيب
+  • Patient information / معلومات المريض
+    – Patient's Name / اسم المريض
+    – Date of Birth / تاريخ الميلاد
+    – Patient ID Number / (system-generated record ID; replaces the old "ID Number / رقم الهوية")
+    – Contact Number / رقم الهاتف
+    – Age / العمر
+    – Gender / الجنس
+    – Weight kg / الوزن كغم
+  • Prescription information / معلومات الوصفة الطبية
+    – Prescription ID / الرقم التعريفي للوصفة الطبية (auto-generated, unchanged)
+    – Drug Allergies / الحساسية الدوائية (was "Allergies")
+    – Medication Names / أسماء الادوية (was "Names of Medicines")
+    – Medication Instructions / تعليمات استخدام الادوية
+  • Doctor Information (confidential, doctor-only on screen) / Doctor ID, Electronic Signature
+- Dose field is removed. Dose is stated inside the medication instructions.
+- Medication names come from the client drug list. Each entry shows Drug name + chemical
+  (generic) name. Company names are hidden from doctor-facing lists but kept in the stored
+  drug data.
+- Send button: "Send the Prescription" / "إرسال الوصفة الطبية" (replaces "Send the application").
+
+PATIENT IDS
+- "Patient ID Number" is the single system-generated identifier. It is generated
+  randomly, long enough to avoid collisions, and uniqueness is enforced in the database.
+  Format is otherwise unchanged. The separate national-ID field is removed.
+
+ELECTRONIC HEALTH RECORD (EHR) — separate nav item
+- The current patient schema is CANCELLED and DELETED. The system is in test mode with
+  no real patients, so no data migration is needed.
+- EHR sections:
+  1. Patient Information: Name, Patient ID, Date of Birth, Gender, Contact Number
+  2. Medical History: Chronic diseases, Previous diseases, Surgeries
+  3. Medical Encounters: Visit date, symptoms, vital signs, diagnosis, clinical notes,
+     treatment, follow-up
+  4. Allergies: Drug allergies, other allergies (doctor-entered only; alert logic is part
+     of the later drug-safety work)
+  5. Medications: Current medications, Electronic Prescriptions
+  6. Medical Reports: Laboratory results, Radiology, Medical documents
+- Medical Reports files are stored in Cloudflare R2. Lab and Radiology keep their
+  existing structured fields.
+
+DRUG SAFETY (LATER — tables only now)
+- Tables drug_interactions, drug_allergy_rules, pregnancy_risk, renal_dosing are CREATED
+  but left EMPTY. Their content will come from the Duodecim and Medbase APIs later.
+- Drug alert logic is not implemented in this update.
+
+ADDITIONAL FEATURES — IN SCOPE FOR THIS UPDATE
+- Patient Timeline: visits + prescriptions + lab results + imaging, chronological.
+- Laboratory Trends: charts over time for HbA1c, creatinine, hemoglobin (extensible).
+- Clinical Guidelines: view module shell with placeholders; content to be supplied later.
+- Patient QR Code: doctor-generated (doctor login required); the patient scans it with
+  a phone. Exact scan/authorisation flow to be confirmed in the plan.
+- i18n / RTL and print polish across all new screens.
+
+PRIVACY
+- Privacy statement for doctors and pharmacists on the use of information related to
+  Duodecim and Medbase. Text to be supplied by the client; a placeholder is used until then.
+
+CONTRACT TIMELINE
+- One month to launch. All items above are in scope for this update.
+
+=====================================================================
+ORIGINAL TEXT (kept for reference; superseded where it conflicts with the above)
+=====================================================================
 The following is the project description provided in the Developer’s notes and forms part of this agreement.
 Get a description of the project
 What is the timeline – 1 Month until launch.

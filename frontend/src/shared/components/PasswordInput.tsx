@@ -37,7 +37,7 @@ export function PasswordInput({ label, error, registration, className = '', ...r
           {...registration}
           {...rest}
           type={show ? 'text' : 'password'}
-          className={`mt-1 w-full rounded border px-3 py-2 pr-10 ${className}`}
+          className={`mt-1 w-full rounded border px-3 py-2 pe-10 ${className}`}
         />
         <button
           type="button"

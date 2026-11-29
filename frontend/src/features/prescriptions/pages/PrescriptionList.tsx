@@ -1,22 +1,47 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import type { Prescription, Drug } from '@aorta-iq/shared';
+import type { Prescription } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
+import { Detail } from '../../../shared/components/Detail';
+import { useAuth } from '../../../shared/lib/useAuth';
 
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
   partial: 'bg-amber-100 text-amber-700',
-  completed: 'bg-blue-100 text-brand-700',
+  completed: 'bg-brand-100 text-brand-700',
   cancelled: 'bg-red-100 text-red-700',
 };
 
-function Detail({ label, value }: { label: string; value: string }) {
+/** Prescriber shows the patient a QR code for this one prescription (15 minutes). */
+function PrescriptionQr({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const gen = useMutation({
+    mutationFn: () => api.post<{ qrDataUrl: string; expiresAt: string }>(`/api/qr/prescriptions/${id}`),
+  });
   return (
-    <div>
-      <dt className="text-xs uppercase tracking-wide text-slate-400">{label}</dt>
-      <dd className="text-slate-700">{value}</dd>
+    <div className="mt-4 space-y-2" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => gen.mutate()}
+        disabled={gen.isPending}
+        className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+      >
+        {t('generateQr')}
+      </button>
+      {gen.isError && <p className="text-sm text-red-600">{(gen.error as Error).message}</p>}
+      {gen.data && (
+        <div className="flex flex-wrap items-start gap-4">
+          <img src={gen.data.qrDataUrl} alt={t('qrRxAlt')} className="h-40 w-40 rounded border bg-white p-2" />
+          <div className="text-sm">
+            <p>{t('qrRxHelp')}</p>
+            <p className="mt-1">
+              {t('qrExpires')}: {new Date(gen.data.expiresAt).toLocaleTimeString()}
+            </p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -24,25 +49,14 @@ function Detail({ label, value }: { label: string; value: string }) {
 export default function PrescriptionList() {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [open, setOpen] = useState<string | null>(null);
 
+  // Every prescription carries its own patient snapshot and drug names, so no lookups are needed.
   const rxs = useQuery({
     queryKey: ['prescriptions'],
     queryFn: () => api.get<{ prescriptions: Prescription[] }>('/api/prescriptions'),
   });
-  const patients = useQuery({
-    queryKey: ['patients'],
-    queryFn: () => api.get<{ patients: { id: string; name: string }[] }>('/api/patients'),
-  });
-  // Empty q returns the full seeded list (server caps at 20); enough to resolve names.
-  const drugs = useQuery({
-    queryKey: ['drugs', ''],
-    queryFn: () => api.get<{ drugs: Drug[] }>('/api/drugs?q='),
-  });
-
-  const patientName = (id: string) =>
-    patients.data?.patients.find((p) => p.id === id)?.name ?? id;
-  const drugName = (id: string) => drugs.data?.drugs.find((d) => d.id === id)?.name ?? id;
 
   return (
     <div>
@@ -68,7 +82,7 @@ export default function PrescriptionList() {
                 <div>
                   <p className="font-semibold text-slate-900">{rx.prescriptionCode ?? rx.id}</p>
                   <p className="text-sm text-slate-500">
-                    {patientName(rx.patientId)} · {rx.doctorFullName ?? '—'}
+                    {rx.patientName ?? t('unknownPatient')} · {rx.doctorFullName ?? '—'}
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
@@ -87,12 +101,10 @@ export default function PrescriptionList() {
               {isOpen && (
                 <div className="mt-4 border-t border-slate-100 pt-4">
                   <dl className="grid gap-3 text-sm sm:grid-cols-2">
+                    {rx.patientCode && <Detail label={t('rxForm.patientIdNumber')} value={rx.patientCode} />}
                     {rx.hospitalName && <Detail label={t('hospitalName')} value={rx.hospitalName} />}
                     {rx.doctorContactNumber && <Detail label={t('doctorContact')} value={rx.doctorContactNumber} />}
                     {rx.drugAllergies && <Detail label={t('drugAllergies')} value={rx.drugAllergies} />}
-                    {rx.medicationInstructions && (
-                      <Detail label={t('medicationInstructions')} value={rx.medicationInstructions} />
-                    )}
                     {rx.notes && <Detail label={t('notes')} value={rx.notes} />}
                     <Detail
                       label={t('signature')}
@@ -103,13 +115,17 @@ export default function PrescriptionList() {
                   <h4 className="mb-2 mt-4 text-sm font-semibold">{t('drug')}</h4>
                   <ul className="divide-y divide-slate-100 rounded border border-slate-100">
                     {rx.items.map((it) => (
-                      <li key={it.id} className="flex items-center justify-between px-3 py-2 text-sm">
-                        <span>
-                          <span className="font-medium">{drugName(it.drugId)}</span>
-                          {' · '}
-                          {it.dose} ×{it.amount}
-                        </span>
-                        <span className="text-slate-500">{it.status}</span>
+                      <li key={it.id} className="px-3 py-2 text-sm">
+                        <div className="flex items-center justify-between">
+                          <span>
+                            <span className="font-medium">{it.drugDisplayName ?? it.drugName ?? ''}</span>
+                            {it.drugMolecule && <span className="text-slate-500"> · {it.drugMolecule}</span>}
+                            {' · '}
+                            {t('amount')} {it.amount}
+                          </span>
+                          <span className="text-slate-500">{it.status}</span>
+                        </div>
+                        {it.instructions && <p className="mt-1 whitespace-pre-line text-slate-600">{it.instructions}</p>}
                       </li>
                     ))}
                   </ul>
@@ -119,7 +135,8 @@ export default function PrescriptionList() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/prescriptions/new?patient=${rx.patientId}&copy=${rx.id}`);
+                        const patient = rx.patientId ? `patient=${rx.patientId}&` : '';
+                        navigate(`/prescriptions/new?${patient}copy=${rx.id}`);
                       }}
                       className="rounded border px-3 py-1 text-sm"
                     >
@@ -129,13 +146,14 @@ export default function PrescriptionList() {
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        navigate(`/prescriptions/new?revise=${rx.id}&patient=${rx.patientId}`);
+                        navigate(`/prescriptions/new?revise=${rx.id}`);
                       }}
                       className="rounded border px-3 py-1 text-sm"
                     >
                       {t('updateRx')}
                     </button>
                   </div>
+                  {user?.id === rx.doctorId && <PrescriptionQr id={rx.id} />}
                 </div>
               )}
             </div>

@@ -1,0 +1,1 @@
+export { guidelinesRouter } from './route';

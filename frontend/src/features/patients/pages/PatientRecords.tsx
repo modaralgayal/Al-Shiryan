@@ -1,102 +1,136 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { patientCreateSchema, type PatientCreate, type Role } from '@aorta-iq/shared';
+import { patientCreateSchema, type PatientCreate } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 
+const GENDERS = ['male', 'female', 'other', 'unknown'] as const;
+
+/** Row shape returned by GET /api/patients (list summary, not the full record). */
+type PatientSummary = {
+  id: string;
+  patientId: string;
+  name: string;
+  gender: (typeof GENDERS)[number];
+  age: number | null;
+};
+
+/**
+ * Patient records: doctors create and search; admins can search and open records
+ * (read-only). The Patient ID is issued by the system and shown after creation.
+ */
 export default function PatientRecords() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const qc = useQueryClient();
+  const canWrite = user?.role === 'doctor';
+
+  const [search, setSearch] = useState('');
+  const list = useQuery({
+    queryKey: ['patients', search],
+    queryFn: () =>
+      api.get<{ patients: PatientSummary[] }>(
+        `/api/patients${search.trim() ? `?q=${encodeURIComponent(search.trim())}` : ''}`,
+      ),
+  });
+
   const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<PatientCreate>({
     resolver: zodResolver(patientCreateSchema),
+    defaultValues: { gender: 'unknown' },
   });
 
-  const list = useQuery({
-    queryKey: ['patients'],
-    queryFn: () => api.get<{ patients: Record<string, unknown>[] }>('/api/patients'),
-  });
-
-  // The backend assigns the patient ID; show it once so the doctor can see what was issued.
   const [issuedId, setIssuedId] = useState<string | null>(null);
   const create = useMutation({
     mutationFn: (data: PatientCreate) => api.post<{ patient: { patientId: string } }>('/api/patients', data),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['patients'] });
       setIssuedId(res.patient.patientId);
-      reset();
+      reset({ gender: 'unknown' });
     },
   });
 
-  const onSubmit = (data: PatientCreate) => create.mutate(data);
-
-  const field = (label: string, name: keyof PatientCreate, type = 'text', opts = {}) => (
+  const field = (label: string, name: keyof PatientCreate, type = 'text') => (
     <div>
-      <label className="block text-sm">{t(label)}</label>
-      <input
-        type={type}
-        {...register(name, type === 'number' ? { valueAsNumber: true } : opts)}
-        className="mt-1 w-full rounded border px-3 py-2"
-      />
-      {errors[name] && <p className="text-sm text-red-600">{(errors[name] as { message?: string })?.message}</p>}
+      <label className="block text-sm" htmlFor={`pr-${name}`}>{t(label)}</label>
+      <input id={`pr-${name}`} type={type} {...register(name)} className="mt-1 w-full rounded border px-3 py-2" />
+      {errors[name] && <p className="text-sm text-red-600">{(errors[name] as { message?: string }).message}</p>}
     </div>
   );
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
-      <section>
-        <h2 className="mb-4 text-xl font-semibold">{t('newPatient')}</h2>
-        {issuedId && (
-          <p className="mb-4 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
-            {t('patientId')}: <span className="font-semibold">{issuedId}</span>
-          </p>
-        )}
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          {field('name', 'name')}
-          {field('age', 'age', 'number')}
-          {field('gender', 'gender')}
-          {field('dateOfBirth', 'dateOfBirth')}
-          {field('idNumber', 'idNumber')}
-          {field('weightKg', 'weightKg', 'number')}
-          {field('phone', 'phone')}
-          {field('emergencyContact', 'emergencyContact')}
-          <button
-            disabled={isSubmitting}
-            className="w-full rounded bg-brand-700 px-3 py-2 text-white disabled:opacity-50"
-          >
-            {t('submit')}
-          </button>
-          {create.isError && <p className="text-sm text-red-600">{(create.error as Error).message}</p>}
-        </form>
-      </section>
+      {canWrite && (
+        <section>
+          <h2 className="mb-4 text-xl font-semibold">{t('newPatient')}</h2>
+          {issuedId && (
+            <p className="mb-4 rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">
+              {t('patientIdNumber')}: <span className="font-semibold" dir="ltr">{issuedId}</span>
+            </p>
+          )}
+          <form onSubmit={handleSubmit((d) => create.mutate(d))} className="space-y-4">
+            {field('name', 'name')}
+            {field('dateOfBirth', 'dateOfBirth', 'date')}
+            <div>
+              <label className="block text-sm" htmlFor="pr-gender">{t('gender')}</label>
+              <select id="pr-gender" {...register('gender')} className="mt-1 w-full rounded border px-3 py-2">
+                {GENDERS.map((g) => (
+                  <option key={g} value={g}>{t(`gender_${g}`)}</option>
+                ))}
+              </select>
+            </div>
+            {field('contactNumber', 'contactNumber')}
+            <button
+              disabled={isSubmitting || create.isPending}
+              className="w-full rounded bg-brand-700 px-3 py-2 text-white disabled:opacity-50"
+            >
+              {t('submit')}
+            </button>
+            {create.isError && <p className="text-sm text-red-600">{(create.error as Error).message}</p>}
+          </form>
+        </section>
+      )}
 
-      <section>
+      <section className={canWrite ? '' : 'lg:col-span-2'}>
         <h2 className="mb-4 text-xl font-semibold">{t('patients')}</h2>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={t('searchPatientsPlaceholder')}
+          aria-label={t('searchPatientsPlaceholder')}
+          className="mb-4 w-full rounded border px-3 py-2"
+        />
+        {list.isError && <p className="text-sm text-red-600">{(list.error as Error).message}</p>}
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b text-left">
+            <tr className="border-b text-start">
               <th className="py-2">{t('name')}</th>
-              <th>{t('patientId')}</th>
+              <th>{t('patientIdNumber')}</th>
               <th>{t('age')}</th>
               <th>{t('gender')}</th>
+              <th />
             </tr>
           </thead>
           <tbody>
-            {(list.data?.patients ?? []).map((p, i) => (
-              <tr key={(p.id as string) ?? i} className="border-b">
-                <td className="py-2">{(p.name as string) ?? '—'}</td>
-                <td>{(p.patientId as string) ?? '—'}</td>
-                <td>{(p.age as number)?.toString() ?? '—'}</td>
-                <td>{(p.gender as string) ?? '—'}</td>
+            {(list.data?.patients ?? []).map((p) => (
+              <tr key={p.id} className="border-b">
+                <td className="py-2">{p.name}</td>
+                <td dir="ltr">{p.patientId}</td>
+                <td>{p.age ?? '—'}</td>
+                <td>{t(`gender_${p.gender}`)}</td>
+                <td className="text-end">
+                  <Link to={`/patients/${p.id}`} className="text-brand-700 underline">{t('openRecord')}</Link>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-        {user?.role !== ('doctor' as Role) && user?.role !== ('admin' as Role) && (
-          <p className="mt-2 text-sm text-red-600">{t('noAccess')}</p>
+        {!list.isLoading && (list.data?.patients ?? []).length === 0 && (
+          <p className="mt-4 text-sm text-slate-500">{t('noRecords')}</p>
         )}
       </section>
     </div>
