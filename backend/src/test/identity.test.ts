@@ -11,7 +11,11 @@ const { db, makeChain } = vi.hoisted(() => {
     return p;
   };
   const makeChain = (rows: any[]) => ({
-    from: () => ({ where: () => chainRows(rows), orderBy: () => chainRows(rows) }),
+    from: () => ({
+      where: () => chainRows(rows),
+      orderBy: () => chainRows(rows),
+      leftJoin: () => ({ where: () => chainRows(rows) }),
+    }),
   });
   const db: any = {
     select: vi.fn(() => makeChain([])),

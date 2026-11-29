@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { Prescription, Drug } from '@aorta-iq/shared';
@@ -50,6 +50,18 @@ export default function PatientSearch() {
     queryFn: () => api.get<{ drugs: Drug[] }>('/api/drugs?q='),
   });
   const drugName = (id: string) => drugs.data?.drugs.find((d) => d.id === id)?.name ?? id;
+
+  // Delete is a two-step action: first click asks for confirmation on that card.
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const deleteRx = useMutation({
+    mutationFn: (id: string) => api.del(`/api/prescriptions/${id}`),
+    onSuccess: () => {
+      setConfirmDeleteId(null);
+      setOpenRxId(null);
+      qc.invalidateQueries({ queryKey: ['patient-prescriptions'] });
+    },
+  });
 
   const term = q.trim().toLowerCase();
   const filtered = (all.data?.patients ?? []).filter(
@@ -210,7 +222,7 @@ export default function PatientSearch() {
                         {rx.items.map((it) => (
                           <li key={it.id} className="flex items-center justify-between px-3 py-2 text-sm">
                             <span>
-                              <span className="font-medium">{drugName(it.drugId)}</span>
+                              <span className="font-medium">{it.drugName ?? drugName(it.drugId)}</span>
                               {' · '}
                               {it.dose} ×{it.amount}
                             </span>
@@ -240,6 +252,48 @@ export default function PatientSearch() {
                         >
                           {t('updateRx')}
                         </button>
+                        {/* Only the prescribing doctor sees Delete. The server enforces the same rule. */}
+                        {user?.role === 'doctor' && user.id === rx.doctorId &&
+                          (confirmDeleteId === rx.id ? (
+                            <span className="flex flex-wrap items-center gap-2 rounded border border-red-200 bg-red-50 px-3 py-1 text-sm">
+                              <span className="text-red-700">{t('confirmDeleteRx')}</span>
+                              <button
+                                type="button"
+                                disabled={deleteRx.isPending}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  deleteRx.mutate(rx.id);
+                                }}
+                                className="rounded bg-red-600 px-3 py-1 text-white disabled:opacity-50"
+                              >
+                                {t('yesDelete')}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setConfirmDeleteId(null);
+                                }}
+                                className="rounded border px-3 py-1"
+                              >
+                                {t('cancel')}
+                              </button>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setConfirmDeleteId(rx.id);
+                              }}
+                              className="rounded border border-red-200 px-3 py-1 text-sm text-red-600"
+                            >
+                              {t('deleteRx')}
+                            </button>
+                          ))}
+                        {deleteRx.isError && confirmDeleteId === rx.id && (
+                          <p className="w-full text-sm text-red-600">{(deleteRx.error as Error).message}</p>
+                        )}
                       </div>
                     </div>
                   )}

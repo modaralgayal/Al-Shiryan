@@ -10,6 +10,7 @@ import {
   getPrescription,
   cancelPrescription,
   revisePrescription,
+  deletePrescription,
 } from './service';
 
 export const prescriptionsRouter = Router();
@@ -53,6 +54,19 @@ prescriptionsRouter.get('/:id', async (req, res, next) => {
     if (!rx) return res.status(404).json({ error: 'not_found' });
     await audit(req.user!.id, 'prescription_viewed', 'prescriptions', req.params.id!, {});
     res.json({ prescription: rx });
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Soft delete — prescribing doctor only (not admin/pharmacist), and never after dispensing.
+prescriptionsRouter.delete('/:id', requireRole('doctor'), async (req, res, next) => {
+  try {
+    const result = await deletePrescription(req.params.id!, req.user!.id);
+    if (result === 'not_found') return res.status(404).json({ error: 'not_found' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'forbidden' });
+    if (result === 'already_dispensed') return res.status(409).json({ error: 'already_dispensed' });
+    res.status(204).end();
   } catch (e) {
     next(e);
   }

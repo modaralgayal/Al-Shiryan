@@ -110,10 +110,21 @@ export async function createPrescription(input: PrescriptionCreate, doctorId: st
   return (await getPrescription(rx.id, 'doctor'))!;
 }
 
+/** Line items for one prescription, with the drug name joined in (server-side, so
+ *  clients never depend on the drug-search list to resolve names). */
+async function loadItemsWithNames(prescriptionId: string) {
+  const rows = await db
+    .select({ item: prescriptionItems, drugName: drugs.name })
+    .from(prescriptionItems)
+    .leftJoin(drugs, eq(prescriptionItems.drugId, drugs.id))
+    .where(eq(prescriptionItems.prescriptionId, prescriptionId));
+  return rows.map((r) => ({ ...r.item, drugName: r.drugName }));
+}
+
 export async function getPrescription(id: string, viewerRole: Role): Promise<Prescription | null> {
   const [rx] = await db.select().from(prescriptions).where(eq(prescriptions.id, id)).limit(1);
   if (!rx) return null;
-  const items = await db.select().from(prescriptionItems).where(eq(prescriptionItems.prescriptionId, id));
+  const items = await loadItemsWithNames(id);
   return serialize(rx, items, viewerRole);
 }
 
@@ -132,7 +143,7 @@ export async function listPrescriptions(viewerRole: Role, _viewerId: string, pat
     .orderBy(desc(prescriptions.issuedAt));
   const out: Prescription[] = [];
   for (const rx of rows) {
-    const items = await db.select().from(prescriptionItems).where(eq(prescriptionItems.prescriptionId, rx.id));
+    const items = await loadItemsWithNames(rx.id);
     out.push(serialize(rx, items, viewerRole));
   }
   return out;
@@ -190,6 +201,28 @@ export async function cancelPrescription(id: string, actorId: string) {
   if (!rx) return null;
   await audit(actorId, 'prescription_cancel', 'prescriptions', id, {});
   return rx;
+}
+
+export type DeleteResult = 'deleted' | 'not_found' | 'forbidden' | 'already_dispensed';
+
+/**
+ * Soft-delete a prescription (sets deleted_at; the row is kept for audit, and the DB
+ * guardrail forbids real deletes anyway). Only the prescribing doctor may delete it,
+ * and never once any line has been handed to the patient.
+ */
+export async function deletePrescription(id: string, actorId: string): Promise<DeleteResult> {
+  const [rx] = await db
+    .select()
+    .from(prescriptions)
+    .where(and(eq(prescriptions.id, id), isNull(prescriptions.deletedAt)))
+    .limit(1);
+  if (!rx) return 'not_found';
+  if (rx.doctorId !== actorId) return 'forbidden';
+  const items = await db.select().from(prescriptionItems).where(eq(prescriptionItems.prescriptionId, id));
+  if (items.some((it) => it.status === 'given')) return 'already_dispensed';
+  await db.update(prescriptions).set({ deletedAt: new Date() }).where(eq(prescriptions.id, id));
+  await audit(actorId, 'prescription_delete', 'prescriptions', id, {});
+  return 'deleted';
 }
 
 /** Correction: new version (old cancelled + audited). Append-only after issue. */

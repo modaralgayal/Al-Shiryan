@@ -1,12 +1,12 @@
-import { useState, useEffect } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { useState, useEffect, type ReactNode } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { prescriptionCreateSchema, type Drug, type Prescription } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { DrugAutocomplete } from '../../../shared/components/DrugAutocomplete';
-import { PatientAutocomplete, type PatientOption } from '../../../shared/components/PatientAutocomplete';
+import { PatientAutocomplete } from '../../../shared/components/PatientAutocomplete';
 import { PrescriptionPrint } from '../../../shared/components/PrescriptionPrint';
 
 interface Item {
@@ -15,9 +15,60 @@ interface Item {
   amount: number;
 }
 
+interface PatientDetail {
+  id: string;
+  patientId: string;
+  name: string;
+  age: number;
+  gender: string;
+  idNumber: string | null;
+  weightKg: string | number | null;
+}
+
+type Gender = 'male' | 'female';
+const GENDERS: Gender[] = ['male', 'female'];
+
+const isEmpty = (v: unknown) => v === null || v === undefined || v === '';
+
+const inputCls =
+  'mt-1 block w-full rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-[#2b6ff0] focus:outline-none';
+
+function Field({
+  label,
+  error,
+  errorText,
+  className = '',
+  children,
+}: {
+  label: string;
+  error?: boolean;
+  errorText: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className={className}>
+      <label className="block text-sm font-medium text-slate-700">{label}</label>
+      {children}
+      {error && <p className="mt-1 text-xs text-red-600">{errorText}</p>}
+    </div>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="mt-8 first:mt-0">
+      <h3 className="border-b pb-3 text-base font-semibold text-[#1e3a8a]">{title}</h3>
+      <div className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
 export default function PrescriptionWriter() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
   const patientParam = params.get('patient');
   const copyParam = params.get('copy');
@@ -26,12 +77,14 @@ export default function PrescriptionWriter() {
   const sourceRxId = copyParam ?? reviseParam;
 
   const [patientId, setPatientId] = useState(patientParam ?? '');
+  const [rxDate, setRxDate] = useState('');
   const [hospitalName, setHospitalName] = useState('');
   const [doctorContactNumber, setDoctorContactNumber] = useState('');
   const [drugAllergies, setDrugAllergies] = useState('');
   const [medicationInstructions, setMedicationInstructions] = useState('');
   const [electronicSignature, setElectronicSignature] = useState('');
   const [items, setItems] = useState<Item[]>([{ drug: null, dose: '', amount: 1 }]);
+  const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Prescription | null>(null);
 
@@ -41,11 +94,21 @@ export default function PrescriptionWriter() {
   });
   const drugById = (id: string) => drugs.data?.drugs.find((d) => d.id === id);
 
-  // When arriving from a patient workspace, resolve + lock that patient.
-  const lockedPatient = useQuery({
-    queryKey: ['patient', patientParam],
-    enabled: !!patientParam,
-    queryFn: () => api.get<{ patient: PatientOption }>(`/api/patients/${patientParam}`),
+  // Full record of the selected patient (locked from the patient workspace, or picked here).
+  const patient = useQuery({
+    queryKey: ['patient', patientId],
+    enabled: !!patientId,
+    queryFn: () => api.get<{ patient: PatientDetail }>(`/api/patients/${patientId}`),
+  });
+  const p = patient.data?.patient;
+
+  // Gender lives on the patient record, so changing it here saves to that record.
+  const setGender = useMutation({
+    mutationFn: (gender: Gender) => api.patch(`/api/patients/${patientId}`, { gender }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient', patientId] });
+      qc.invalidateQueries({ queryKey: ['patients'] });
+    },
   });
 
   // Source prescription for Renew (copy) / Update (revise) — prefill fields + items.
@@ -71,7 +134,15 @@ export default function PrescriptionWriter() {
       setElectronicSignature(rx.electronicSignature ?? '');
       setItems(
         rx.items.length
-          ? rx.items.map((it) => ({ drug: drugById(it.drugId) ?? null, dose: it.dose, amount: it.amount }))
+          ? rx.items.map((it) => ({
+              // Fall back to the name the server returned when the drug isn't in the
+              // (limited) search list, so renew/revise never silently drops a line.
+              drug:
+                drugById(it.drugId) ??
+                ({ id: it.drugId, name: it.drugName ?? '', form: '', strength: '', createdAt: '' } as Drug),
+              dose: it.dose,
+              amount: it.amount,
+            }))
           : [{ drug: null, dose: '', amount: 1 }],
       );
     }
@@ -91,6 +162,7 @@ export default function PrescriptionWriter() {
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
 
   const onSubmit = () => {
+    setAttempted(true);
     setError(null);
     const base = {
       // Prescriber identity is forced from the authenticated doctor (also re-derived
@@ -116,101 +188,165 @@ export default function PrescriptionWriter() {
     create.mutate(parsed.data);
   };
 
-  const input = 'mt-1 w-full rounded border px-3 py-2';
-  const label = 'block text-sm';
+  // Inline "required" markers are shown only after a submit attempt.
+  const miss = (v: unknown) => attempted && isEmpty(v);
+  const medicinesMissing = attempted && !items.some((it) => it.drug);
+  const req = t('rxForm.required');
+  const gender = (GENDERS as string[]).includes(p?.gender ?? '') ? (p!.gender as Gender) : '';
 
   return (
-    <div>
-      <h2 className="mb-1 text-xl font-semibold">{t('writePrescription')}</h2>
+    <div className="mx-auto max-w-3xl rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
+      <h2 className="text-2xl font-bold">{t('rxForm.title')}</h2>
+      <p className="mt-1 text-sm text-slate-500">{t('rxForm.subtitle')}</p>
       {sourceRxId && (
-        <p className="mb-4 text-sm text-slate-500">
+        <p className="mt-3 text-sm text-slate-500">
           {isRevise ? t('updating') : t('renewing')}: {source.data?.prescription.prescriptionCode ?? sourceRxId}
         </p>
       )}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          <div>
-            <label className={label}>{t('patients')}</label>
-            {patientParam ? (
-              <input
-                value={
-                  lockedPatient.data
-                    ? `${lockedPatient.data.patient.name} (${lockedPatient.data.patient.patientId})`
-                    : patientId
-                }
-                readOnly
-                className={`${input} bg-slate-100`}
-              />
-            ) : (
-              <PatientAutocomplete onSelect={(p) => setPatientId(p.id)} placeholder={t('searchPatientPlaceholder')} />
-            )}
-          </div>
-          <div>
-            <label className={label}>{t('doctorName')}</label>
-            <input value={user?.fullName ?? ''} readOnly disabled className={`${input} bg-slate-100`} />
-          </div>
-          <div>
-            <label className={label}>{t('doctorId')}</label>
-            <input value={user?.doctorId ?? ''} readOnly disabled className={`${input} bg-slate-100`} />
-          </div>
-          <div>
-            <label className={label}>{t('hospitalName')}</label>
-            <input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className={input} />
-          </div>
-          <div>
-            <label className={label}>{t('doctorContact')}</label>
-            <input value={doctorContactNumber} onChange={(e) => setDoctorContactNumber(e.target.value)} className={input} />
-          </div>
-          <div>
-            <label className={label}>{t('drugAllergies')}</label>
-            <input value={drugAllergies} onChange={(e) => setDrugAllergies(e.target.value)} className={input} />
-          </div>
-          <div>
-            <label className={label}>{t('medicationInstructions')}</label>
-            <input value={medicationInstructions} onChange={(e) => setMedicationInstructions(e.target.value)} className={input} />
-          </div>
-          <div>
-            <label className={label}>{t('signature')}</label>
-            <input value={electronicSignature} onChange={(e) => setElectronicSignature(e.target.value)} className={input} />
-          </div>
-        </div>
 
-        <div className="space-y-3">
-          <label className={label}>{t('drug')}</label>
-          {items.map((it, i) => (
-            <div key={i} className="space-y-2 rounded border p-3">
-              <DrugAutocomplete onSelect={(d) => updateItem(i, { drug: d })} />
-              <div className="flex gap-2">
-                <input
-                  placeholder={t('dose')}
-                  value={it.dose}
-                  onChange={(e) => updateItem(i, { dose: e.target.value })}
-                  className="w-1/2 rounded border px-2 py-1"
-                />
-                <input
-                  type="number"
-                  placeholder={t('amount')}
-                  value={it.amount}
-                  onChange={(e) => updateItem(i, { amount: Number(e.target.value) })}
-                  className="w-1/2 rounded border px-2 py-1"
-                />
-              </div>
-              {items.length > 1 && (
-                <button type="button" className="text-sm text-red-600" onClick={() => setItems((p) => p.filter((_, idx) => idx !== i))}>
-                  ✕
-                </button>
-              )}
+      <Section title={t('rxForm.sectionPatient')}>
+        <Field label={t('rxForm.rxDate')} errorText={req}>
+          <input type="date" value={rxDate} onChange={(e) => setRxDate(e.target.value)} className={inputCls} />
+        </Field>
+
+        <Field label={t('rxForm.patientName')} error={!patientId} errorText={req}>
+          {patientParam ? (
+            <input value={p?.name ?? ''} readOnly className={inputCls} />
+          ) : patientId ? (
+            <div className="mt-1 flex items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
+              <span>{p?.name ?? '…'}</span>
+              <button type="button" className="text-xs text-blue-700 underline" onClick={() => setPatientId('')}>
+                {t('rxForm.change')}
+              </button>
             </div>
-          ))}
-          <button type="button" className="text-sm underline" onClick={() => setItems((p) => [...p, { drug: null, dose: '', amount: 1 }])}>
-            + {t('addItem')}
+          ) : (
+            <PatientAutocomplete onSelect={(sel) => setPatientId(sel.id)} placeholder={t('searchPatientPlaceholder')} />
+          )}
+        </Field>
+
+        <Field
+          label={t('rxForm.clinic', { name: user?.fullName ?? '[Name]' })}
+          error={miss(hospitalName.trim())}
+          errorText={req}
+        >
+          <input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className={inputCls} />
+        </Field>
+
+        <Field label={t('rxForm.idNumber')} error={miss(p?.idNumber)} errorText={req}>
+          <input value={p?.idNumber ?? ''} readOnly className={inputCls} />
+        </Field>
+
+        <Field label={t('rxForm.age')} error={miss(p?.age)} errorText={req}>
+          <input value={p?.age ?? ''} readOnly className={inputCls} />
+        </Field>
+
+        <Field label={t('gender')} error={miss(gender)} errorText={req}>
+          <select
+            value={gender}
+            disabled={!patientId || setGender.isPending}
+            onChange={(e) => e.target.value && setGender.mutate(e.target.value as Gender)}
+            className={inputCls}
+          >
+            <option value="">—</option>
+            <option value="male">{t('rxForm.male')}</option>
+            <option value="female">{t('rxForm.female')}</option>
+          </select>
+          {setGender.isError && <p className="mt-1 text-xs text-red-600">{(setGender.error as Error).message}</p>}
+        </Field>
+
+        <Field label={t('rxForm.weight')} error={miss(p?.weightKg)} errorText={req}>
+          <input value={p?.weightKg ?? ''} readOnly className={inputCls} />
+        </Field>
+      </Section>
+
+      <Section title={t('rxForm.sectionPrescription')}>
+        <Field label={t('rxForm.allergies')} errorText={req}>
+          <textarea
+            value={drugAllergies}
+            onChange={(e) => setDrugAllergies(e.target.value)}
+            placeholder={t('rxForm.allergiesPlaceholder')}
+            rows={6}
+            className={inputCls}
+          />
+        </Field>
+
+        <Field label={t('rxForm.medicines')} error={medicinesMissing} errorText={req}>
+          <div className="mt-1 space-y-3 rounded-md border border-slate-300 bg-slate-50 p-3">
+            {items.map((it, i) => (
+              <div key={i} className="space-y-2 rounded border bg-white p-3">
+                <DrugAutocomplete onSelect={(d) => updateItem(i, { drug: d })} />
+                <div className="flex gap-2">
+                  <input
+                    placeholder={t('dose')}
+                    value={it.dose}
+                    onChange={(e) => updateItem(i, { dose: e.target.value })}
+                    className="w-1/2 rounded border px-2 py-1 text-sm"
+                  />
+                  <input
+                    type="number"
+                    placeholder={t('amount')}
+                    value={it.amount}
+                    onChange={(e) => updateItem(i, { amount: Number(e.target.value) })}
+                    className="w-1/2 rounded border px-2 py-1 text-sm"
+                  />
+                </div>
+                {items.length > 1 && (
+                  <button
+                    type="button"
+                    className="text-xs text-red-600"
+                    onClick={() => setItems((prev) => prev.filter((_, idx) => idx !== i))}
+                  >
+                    ✕ {t('rxForm.remove')}
+                  </button>
+                )}
+              </div>
+            ))}
+            <button
+              type="button"
+              className="text-sm text-blue-700 underline"
+              onClick={() => setItems((prev) => [...prev, { drug: null, dose: '', amount: 1 }])}
+            >
+              + {t('rxForm.addMedicine')}
+            </button>
+          </div>
+        </Field>
+      </Section>
+
+      <Section title={t('rxForm.sectionDoctor')}>
+        <Field label={t('rxForm.doctorId')} error={miss(user?.doctorId)} errorText={req}>
+          <input value={user?.doctorId ?? ''} readOnly className={inputCls} />
+        </Field>
+
+        <Field label={t('rxForm.doctorName')} error={miss(user?.fullName)} errorText={req}>
+          <input value={user?.fullName ?? ''} readOnly className={inputCls} />
+        </Field>
+
+        <Field label={t('rxForm.doctorContact')} errorText={req}>
+          <input value={doctorContactNumber} onChange={(e) => setDoctorContactNumber(e.target.value)} className={inputCls} />
+        </Field>
+      </Section>
+
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={create.isPending}
+          className="rounded-md bg-[#2b6ff0] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+        >
+          {t('rxForm.send')}
+        </button>
+        {/* Discards this renew/update draft only; the original prescription is not changed. */}
+        {sourceRxId && (
+          <button
+            type="button"
+            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/patient-prescriptions'))}
+            className="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            {t('cancel')}
           </button>
-          <button type="button" onClick={onSubmit} className="w-full rounded bg-slate-900 px-3 py-2 text-white">
-            {t('submit')}
-          </button>
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          {create.isError && <p className="text-sm text-red-600">{(create.error as Error).message}</p>}
-        </div>
+        )}
+        {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
+        {create.isError && <p className="mt-3 text-sm text-red-600">{(create.error as Error).message}</p>}
       </div>
 
       {created && (

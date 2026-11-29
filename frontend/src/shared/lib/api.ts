@@ -11,6 +11,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `request failed: ${res.status}`);
   }
+  if (res.status === 204) return undefined as T; // no body (e.g. DELETE)
   return (await res.json()) as T;
 }
 
