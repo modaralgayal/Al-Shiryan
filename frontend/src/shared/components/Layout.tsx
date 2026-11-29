@@ -54,8 +54,8 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="relative border-b bg-white" onMouseLeave={() => setOpenMenu(null)}>
         {/* Three-column bar: logo at the start, navigation centred, language + account at the end.
             The grid follows the document direction, so Arabic mirrors correctly. */}
-        <nav className="mx-auto grid max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-4 px-4 py-3">
-          <Link to="/" className="font-bold">
+        <nav className="grid w-full grid-cols-[1fr_auto_1fr] items-center gap-4 px-4 py-3 sm:px-6">
+          <Link to="/" className="justify-self-start font-bold">
             {t('brand')}
           </Link>
           <div className="flex flex-wrap items-center justify-center gap-1">
@@ -116,7 +116,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </>
           )}
           </div>
-          <div className="flex items-center justify-end gap-3">
+          <div className="flex items-center justify-end gap-3 justify-self-end">
             <LanguageToggle />
             {user ? (
               <button
