@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../lib/useAuth';
 import { LanguageToggle } from './LanguageToggle';
+import { clearDrafts } from '../lib/usePersistedState';
 
 const NAV = [
   { to: '/portals', key: 'portals' },
@@ -51,10 +52,13 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <header className="relative border-b bg-white" onMouseLeave={() => setOpenMenu(null)}>
-        <nav className="mx-auto flex max-w-6xl flex-wrap items-center gap-4 px-4 py-3">
+        {/* Three-column bar: logo at the start, navigation centred, language + account at the end.
+            The grid follows the document direction, so Arabic mirrors correctly. */}
+        <nav className="mx-auto grid max-w-6xl grid-cols-[auto_1fr_auto] items-center gap-4 px-4 py-3">
           <Link to="/" className="font-bold">
             {t('brand')}
           </Link>
+          <div className="flex flex-wrap items-center justify-center gap-1">
           {NAV.map((n) => {
             const menu = 'menu' in n ? n.menu : undefined;
             if (!menu) {
@@ -65,7 +69,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   onMouseEnter={() => setOpenMenu(null)}
                   className={`rounded px-2 py-1 text-sm transition ${
                     isActive(n.to)
-                      ? 'bg-slate-900 font-semibold text-white'
+                      ? 'bg-brand-50 font-semibold text-brand-700'
                       : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -83,7 +87,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 onMouseEnter={() => setOpenMenu(menu)}
                 onClick={() => setOpenMenu(open ? null : menu)}
                 className={`flex items-center gap-1 rounded px-2 py-1 text-sm transition ${
-                  open ? 'bg-[#2b6ff0] font-semibold text-white' : 'text-slate-600 hover:bg-slate-100'
+                  open ? 'bg-brand-600 font-semibold text-white' : 'text-slate-600 hover:bg-slate-100'
                 }`}
               >
                 {t(n.key)}
@@ -102,7 +106,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   to={n.to}
                   className={`rounded px-2 py-1 text-sm transition ${
                     isActive(n.to)
-                      ? 'bg-slate-900 font-semibold text-white'
+                      ? 'bg-brand-50 font-semibold text-brand-700'
                       : 'font-medium text-slate-600 hover:bg-slate-100'
                   }`}
                 >
@@ -111,12 +115,13 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </>
           )}
-          {/* ms-auto = margin-inline-end auto: pushes the group to the end in both LTR and RTL */}
-          <div className="ms-auto flex items-center gap-3">
+          </div>
+          <div className="flex items-center justify-end gap-3">
             <LanguageToggle />
             {user ? (
               <button
                 onClick={async () => {
+                  clearDrafts(''); // don't leave one account's unsent prescription for the next user
                   await logout();
                   navigate('/');
                 }}
@@ -132,7 +137,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </nav>
         {openMenu && (
-          <div id={`menu-${openMenu}`} className="absolute inset-x-0 top-full z-20 bg-[#2b6ff0] text-white shadow-lg">
+          <div id={`menu-${openMenu}`} className="absolute inset-x-0 top-full z-20 bg-brand-600 text-white shadow-lg">
             <ul className="mx-auto max-w-6xl columns-1 gap-12 px-4 py-8 sm:columns-2 lg:columns-3">
               {NAV_MENUS[openMenu].map((l) => (
                 <li key={l.href} className="break-inside-avoid">

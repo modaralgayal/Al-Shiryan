@@ -10,7 +10,7 @@ import type { PatientOption } from '../../../shared/components/PatientAutocomple
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
   partial: 'bg-amber-100 text-amber-700',
-  completed: 'bg-blue-100 text-blue-700',
+  completed: 'bg-blue-100 text-brand-700',
   cancelled: 'bg-red-100 text-red-700',
 };
 
@@ -69,15 +69,18 @@ export default function PatientSearch() {
   );
 
   return (
-    <div className="space-y-6">
-      <h2 className="text-xl font-semibold">{t('findPatient')}</h2>
-
-      <input
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        placeholder={t('searchPatientPlaceholder')}
-        className="w-full max-w-md rounded border px-3 py-2"
-      />
+    <div className="mx-auto w-full space-y-6">
+      <div className="text-center">
+        <h2 className="text-2xl font-bold">{t('findPatient')}</h2>
+        <div className="mx-auto mt-4 max-w-xl">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder={t('searchPatientPlaceholder')}
+            className="w-full rounded-full border border-slate-300 bg-white px-5 py-3 text-center text-sm shadow-sm placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-100"
+          />
+        </div>
+      </div>
 
       <div className="space-y-2">
         {(all.isLoading
@@ -90,8 +93,8 @@ export default function PatientSearch() {
               setSelected(p);
               setOpenRxId(null);
             }}
-            className={`flex w-full max-w-md items-center justify-between rounded border px-4 py-2 text-left shadow-sm transition hover:border-slate-300 ${
-              selected?.id === p.id ? 'border-slate-900 bg-slate-50' : 'border-slate-200 bg-white'
+            className={`flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left shadow-sm transition hover:border-brand-200 hover:bg-brand-50 ${
+              selected?.id === p.id ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'
             }`}
           >
             <span>
@@ -103,7 +106,7 @@ export default function PatientSearch() {
         ))}
         {all.isError && <p className="text-sm text-red-600">{(all.error as Error).message}</p>}
         {!all.isLoading && filtered.length === 0 && (
-          <p className="text-sm text-slate-500">{t('noPatientSelected')}</p>
+          <p className="py-6 text-center text-sm text-slate-500">{t('noPatientSelected')}</p>
         )}
       </div>
 
@@ -119,7 +122,7 @@ export default function PatientSearch() {
             {!isAdmin && (
               <button
                 onClick={() => navigate(`/prescriptions/new?patient=${selected.id}`)}
-                className="rounded bg-slate-900 px-3 py-2 text-white"
+                className="rounded bg-brand-700 px-3 py-2 text-white"
               >
                 + {t('newPrescription')}
               </button>

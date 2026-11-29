@@ -5,7 +5,8 @@ export const patientBaseSchema = z.object({
   name: z.string().min(1),
   age: z.number().int().nonnegative().max(150),
   gender: genderSchema,
-  patientId: z.string().min(1), // medical record number
+  // Medical record number. Assigned by the backend on creation; never typed by the user.
+  patientId: z.string().min(1).optional(),
   phone: z.string().min(1),
   emergencyContact: z.string().min(1),
   // Real e-prescription form fields (identity section).
@@ -104,8 +105,8 @@ export const patientSchema = patientCreateSchema.extend({
 });
 export type Patient = z.infer<typeof patientSchema>;
 
-/** PATCH body — every field optional. */
-export const patientUpdateSchema = patientCreateSchema.partial();
+/** PATCH body — every field optional. The patient ID is system-assigned, so it is not updatable. */
+export const patientUpdateSchema = patientCreateSchema.omit({ patientId: true }).partial();
 export type PatientUpdate = z.infer<typeof patientUpdateSchema>;
 
 /** List query — optional free-text search + page. */

@@ -8,6 +8,7 @@ import { useAuth } from '../../../shared/lib/useAuth';
 import { DrugAutocomplete } from '../../../shared/components/DrugAutocomplete';
 import { PatientAutocomplete } from '../../../shared/components/PatientAutocomplete';
 import { PrescriptionPrint } from '../../../shared/components/PrescriptionPrint';
+import { usePersistedState, clearDrafts } from '../../../shared/lib/usePersistedState';
 
 interface Item {
   drug: Drug | null;
@@ -59,7 +60,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="mt-8 first:mt-0">
       <h3 className="border-b pb-3 text-base font-semibold text-[#1e3a8a]">{title}</h3>
-      <div className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2">{children}</div>
+      <div className="mt-5 grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">{children}</div>
     </section>
   );
 }
@@ -76,14 +77,20 @@ export default function PrescriptionWriter() {
   const isRevise = !!reviseParam;
   const sourceRxId = copyParam ?? reviseParam;
 
-  const [patientId, setPatientId] = useState(patientParam ?? '');
-  const [rxDate, setRxDate] = useState('');
-  const [hospitalName, setHospitalName] = useState('');
-  const [doctorContactNumber, setDoctorContactNumber] = useState('');
-  const [drugAllergies, setDrugAllergies] = useState('');
-  const [medicationInstructions, setMedicationInstructions] = useState('');
-  const [electronicSignature, setElectronicSignature] = useState('');
-  const [items, setItems] = useState<Item[]>([{ drug: null, dose: '', amount: 1 }]);
+  // Draft persistence: the form is saved to sessionStorage under a key that identifies this
+  // prescription (new / renew / update + patient), so leaving the page and coming back keeps it.
+  const draftKey = `rx|${patientParam ?? ''}|${copyParam ?? ''}|${reviseParam ?? ''}`;
+  const [patientId, setPatientId] = usePersistedState(`${draftKey}/patientId`, patientParam ?? '');
+  const [rxDate, setRxDate] = usePersistedState(`${draftKey}/rxDate`, '');
+  const [hospitalName, setHospitalName] = usePersistedState(`${draftKey}/hospitalName`, '');
+  const [doctorContactNumber, setDoctorContactNumber] = usePersistedState(`${draftKey}/doctorContact`, '');
+  const [drugAllergies, setDrugAllergies] = usePersistedState(`${draftKey}/allergies`, '');
+  const [medicationInstructions, setMedicationInstructions] = usePersistedState(`${draftKey}/instructions`, '');
+  const [electronicSignature, setElectronicSignature] = usePersistedState(`${draftKey}/signature`, '');
+  const [items, setItems] = usePersistedState<Item[]>(`${draftKey}/items`, [{ drug: null, dose: '', amount: 1 }]);
+  // Set once the renew/update source has been copied into the draft, so a returning visit
+  // doesn't overwrite what the doctor already changed.
+  const [prefilled, setPrefilled] = usePersistedState(`${draftKey}/prefilled`, false);
   const [attempted, setAttempted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [created, setCreated] = useState<Prescription | null>(null);
@@ -123,7 +130,8 @@ export default function PrescriptionWriter() {
   }, [patientParam]);
 
   useEffect(() => {
-    if (source.data && drugs.data) {
+    if (!prefilled && source.data && drugs.data) {
+      setPrefilled(true);
       const rx = source.data.prescription;
       // doctorFullName + doctorLicenseId are intentionally NOT copied from the
       // source — they are re-bound to the current (logged-in) doctor on submit.
@@ -146,7 +154,7 @@ export default function PrescriptionWriter() {
           : [{ drug: null, dose: '', amount: 1 }],
       );
     }
-  }, [source.data, drugs.data]);
+  }, [source.data, drugs.data, prefilled]);
 
   const create = useMutation({
     mutationFn: (body: unknown) => {
@@ -155,7 +163,11 @@ export default function PrescriptionWriter() {
       }
       return api.post<{ prescription: Prescription }>('/api/prescriptions', body);
     },
-    onSuccess: (res) => setCreated(res.prescription),
+    onSuccess: (res) => {
+      // Sent — the saved draft is no longer needed.
+      clearDrafts(draftKey);
+      setCreated(res.prescription);
+    },
   });
 
   const updateItem = (i: number, patch: Partial<Item>) =>
@@ -195,7 +207,7 @@ export default function PrescriptionWriter() {
   const gender = (GENDERS as string[]).includes(p?.gender ?? '') ? (p!.gender as Gender) : '';
 
   return (
-    <div className="mx-auto max-w-3xl rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
+    <div className="w-full rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
       <h2 className="text-2xl font-bold">{t('rxForm.title')}</h2>
       <p className="mt-1 text-sm text-slate-500">{t('rxForm.subtitle')}</p>
       {sourceRxId && (
@@ -215,7 +227,7 @@ export default function PrescriptionWriter() {
           ) : patientId ? (
             <div className="mt-1 flex items-center justify-between rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm">
               <span>{p?.name ?? '…'}</span>
-              <button type="button" className="text-xs text-blue-700 underline" onClick={() => setPatientId('')}>
+              <button type="button" className="text-xs text-brand-700 underline" onClick={() => setPatientId('')}>
                 {t('rxForm.change')}
               </button>
             </div>
@@ -232,8 +244,9 @@ export default function PrescriptionWriter() {
           <input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className={inputCls} />
         </Field>
 
-        <Field label={t('rxForm.idNumber')} error={miss(p?.idNumber)} errorText={req}>
-          <input value={p?.idNumber ?? ''} readOnly className={inputCls} />
+        {/* Autofilled from the patient record (system-assigned); never typed and never required. */}
+        <Field label={t('rxForm.patientCode')} errorText={req}>
+          <input value={p?.patientId ?? ''} readOnly className={inputCls} />
         </Field>
 
         <Field label={t('rxForm.age')} error={miss(p?.age)} errorText={req}>
@@ -260,7 +273,7 @@ export default function PrescriptionWriter() {
       </Section>
 
       <Section title={t('rxForm.sectionPrescription')}>
-        <Field label={t('rxForm.allergies')} errorText={req}>
+        <Field label={t('rxForm.allergies')} errorText={req} className="col-span-full">
           <textarea
             value={drugAllergies}
             onChange={(e) => setDrugAllergies(e.target.value)}
@@ -270,7 +283,7 @@ export default function PrescriptionWriter() {
           />
         </Field>
 
-        <Field label={t('rxForm.medicines')} error={medicinesMissing} errorText={req}>
+        <Field label={t('rxForm.medicines')} error={medicinesMissing} errorText={req} className="col-span-full">
           <div className="mt-1 space-y-3 rounded-md border border-slate-300 bg-slate-50 p-3">
             {items.map((it, i) => (
               <div key={i} className="space-y-2 rounded border bg-white p-3">
@@ -303,7 +316,7 @@ export default function PrescriptionWriter() {
             ))}
             <button
               type="button"
-              className="text-sm text-blue-700 underline"
+              className="text-sm text-brand-700 underline"
               onClick={() => setItems((prev) => [...prev, { drug: null, dose: '', amount: 1 }])}
             >
               + {t('rxForm.addMedicine')}
@@ -331,7 +344,7 @@ export default function PrescriptionWriter() {
           type="button"
           onClick={onSubmit}
           disabled={create.isPending}
-          className="rounded-md bg-[#2b6ff0] px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
+          className="rounded-md bg-brand-600 px-6 py-2.5 text-sm font-semibold text-white shadow-sm hover:opacity-90 disabled:opacity-50"
         >
           {t('rxForm.send')}
         </button>
@@ -339,7 +352,11 @@ export default function PrescriptionWriter() {
         {sourceRxId && (
           <button
             type="button"
-            onClick={() => (window.history.length > 1 ? navigate(-1) : navigate('/patient-prescriptions'))}
+            onClick={() => {
+              clearDrafts(draftKey);
+              if (window.history.length > 1) navigate(-1);
+              else navigate('/patient-prescriptions');
+            }}
             className="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >
             {t('cancel')}

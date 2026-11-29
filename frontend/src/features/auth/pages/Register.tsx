@@ -134,7 +134,7 @@ export default function Register() {
       {error && <p className="text-sm text-red-600">{error}</p>}
       <button
         disabled={isSubmitting}
-        className="w-full rounded bg-slate-900 px-3 py-2 text-white disabled:opacity-50"
+        className="w-full rounded bg-brand-700 px-3 py-2 text-white disabled:opacity-50"
       >
         {t('register')}
       </button>

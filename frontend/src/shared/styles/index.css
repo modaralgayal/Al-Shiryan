@@ -3,6 +3,14 @@
 @tailwind utilities;
 
 :root {
-  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Tahoma, 'Noto Sans Arabic',
-    sans-serif;
+  font-family: Inter, 'IBM Plex Sans Arabic', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+/* One consistent focus style for every form control (blue ring, not the browser default). */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px #dbeafe;
 }

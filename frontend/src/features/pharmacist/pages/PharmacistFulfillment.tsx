@@ -96,7 +96,7 @@ export default function PharmacistFulfillment() {
               <button
                 disabled={chosen.length === 0}
                 onClick={() => dispense.mutate({ id: rx.id, itemIds: chosen.map((c) => c.id) })}
-                className="mt-2 rounded bg-slate-900 px-3 py-1 text-sm text-white disabled:opacity-50"
+                className="mt-2 rounded bg-brand-700 px-3 py-1 text-sm text-white disabled:opacity-50"
               >
                 {t('dispenseSelected')} ({chosen.length})
               </button>

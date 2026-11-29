@@ -27,14 +27,30 @@ function extractSections(input: Partial<PatientCreate>): Partial<PatientSections
   return out as Partial<PatientSections>;
 }
 
+/** Human-facing patient ID (MRN), e.g. PT-2026-482913. Unique; regenerated on collision. */
+export function makePatientCode(): string {
+  const n = Math.floor(100000 + Math.random() * 900000);
+  return `PT-${new Date().getFullYear()}-${n}`;
+}
+
+async function assignPatientCode(): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const code = makePatientCode();
+    const [taken] = await db.select({ id: patients.id }).from(patients).where(eq(patients.patientId, code)).limit(1);
+    if (!taken) return code;
+  }
+  throw Object.assign(new Error('patient_code_exhausted'), { statusCode: 500 });
+}
+
 export async function createPatient(input: PatientCreate, createdBy: string) {
+  const patientCode = await assignPatientCode();
   const [row] = await db
     .insert(patients)
     .values({
       name: input.name,
       age: input.age,
       gender: input.gender,
-      patientId: input.patientId,
+      patientId: patientCode,
       phone: input.phone,
       emergencyContact: input.emergencyContact,
       dateOfBirth: input.dateOfBirth ?? null,
@@ -79,7 +95,6 @@ export async function updatePatient(id: string, input: PatientUpdate, actorId: s
       name: input.name ?? existing.name,
       age: input.age ?? existing.age,
       gender: input.gender ?? existing.gender,
-      patientId: input.patientId ?? existing.patientId,
       phone: input.phone ?? existing.phone,
       emergencyContact: input.emergencyContact ?? existing.emergencyContact,
       dateOfBirth: input.dateOfBirth !== undefined ? input.dateOfBirth : existing.dateOfBirth,

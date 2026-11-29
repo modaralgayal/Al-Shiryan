@@ -78,7 +78,7 @@ export default function AdminPanel() {
               setInviteLink(null);
               invite.mutate();
             }}
-            className="rounded bg-slate-900 px-3 py-2 text-white"
+            className="rounded bg-brand-700 px-3 py-2 text-white"
           >
             {t('invite')}
           </button>
@@ -103,7 +103,7 @@ export default function AdminPanel() {
                     setTimeout(() => setCopied(false), 1500);
                   });
                 }}
-                className="shrink-0 rounded bg-slate-900 px-3 py-1 text-white"
+                className="shrink-0 rounded bg-brand-700 px-3 py-1 text-white"
               >
                 {copied ? t('copied') : t('copyLink')}
               </button>

@@ -49,7 +49,7 @@ function BookCard({ book, canRead }: { book: LibraryBook; canRead: boolean }) {
         </h2>
         <div className="mt-auto pt-4">
           {canRead ? (
-            <span className="font-medium text-blue-700">
+            <span className="font-medium text-brand-700">
               {state === 'opening' ? t('openingBook') : t('readBook')}
             </span>
           ) : (
