@@ -15,7 +15,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:danger": "tsx src/db/migrate.ts --danger",
-    "db:seed": "tsx src/db/seed.ts"
+    "db:seed": "tsx src/db/seed.ts",
+    "db:bootstrap-admin": "tsx src/db/bootstrap-admin.ts"
   },
   "dependencies": {
     "@aorta-iq/shared": "workspace:*",

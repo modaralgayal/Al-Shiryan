@@ -57,6 +57,11 @@ export async function setCustomUserClaims(uid: string, claims: Record<string, un
   return auth().setCustomUserClaims(uid, claims);
 }
 
+/** Looks up a Firebase Auth user by email. Used only by the one-time admin bootstrap script. */
+export async function getUserByEmail(email: string) {
+  return auth().getUserByEmail(email);
+}
+
 export async function revokeRefreshTokens(uid: string) {
   return auth().revokeRefreshTokens(uid);
 }
