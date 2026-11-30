@@ -83,7 +83,7 @@ describe('QR token', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Derived age, lab trends, timeline
+// Derived age, lab trends
 // ---------------------------------------------------------------------------
 describe('age from date of birth', () => {
   it('counts whole years and respects the birthday', () => {
@@ -133,35 +133,6 @@ describe('lab trends', () => {
   });
 });
 
-describe('timeline', () => {
-  it('orders visits, labs, imaging and prescriptions newest first', async () => {
-    // The route-level mock below replaces this module for the whole file, so load the real one.
-    const { buildTimeline } = await vi.importActual<typeof import('../domains/patients/timeline')>(
-      '../domains/patients/timeline',
-    );
-    const events = buildTimeline(
-      {
-        encounters: [{ visitDate: '2024-05-01', diagnosis: 'Hypertension' }],
-        labTests: [{ testName: 'HbA1c', value: 6.9, unit: '%', reportedAt: '2025-02-02' }],
-        radiology: [{ modality: 'xray', bodyPart: 'Chest', reportedAt: '2025-06-03' }],
-      } as never,
-      [
-        {
-          id: 'rx1',
-          prescriptionCode: 'RX-1',
-          status: 'active',
-          issuedAt: '2025-01-20T09:00:00.000Z',
-          doctorFullName: 'Dr X',
-          items: [{ drugName: 'Metformin', amount: 1, status: 'pending' }],
-        },
-      ],
-    );
-    expect(events.map((e) => e.kind)).toEqual(['imaging', 'lab', 'prescription', 'encounter']);
-    expect(events[2]!.date).toBe('2025-01-20');
-    expect(events[2]!.detail).toBe('Metformin');
-  });
-});
-
 // ---------------------------------------------------------------------------
 // Access control through the real routers (service layer mocked)
 // ---------------------------------------------------------------------------
@@ -192,7 +163,6 @@ vi.mock('../domains/patients/service', () => ({
 }));
 vi.mock('../domains/patients/timeline', () => ({
   loadPatientPrescriptions: vi.fn(async () => []),
-  buildTimeline: vi.fn(() => []),
 }));
 vi.mock('../domains/qr/service', () => ({
   createQrAccess: vi.fn(async () => ({ token: 'x'.repeat(43), expiresAt: new Date(Date.now() + 60_000) })),
@@ -219,18 +189,16 @@ const user = (role: string, id = 'u1') =>
   JSON.stringify({ id, role, email: 'e@x.com', fullName: '', status: 'active', invitedBy: null, createdAt: new Date().toISOString() });
 
 describe('EHR access by role', () => {
-  it('pharmacist gets no EHR access (list, record, timeline, lab trends)', async () => {
+  it('pharmacist gets no EHR access (list, record, lab trends)', async () => {
     const h = { 'x-user': user('pharmacist') };
     expect((await request(app).get('/api/patients').set(h)).status).toBe(403);
     expect((await request(app).get('/api/patients/11111111-1111-4111-8111-111111111111').set(h)).status).toBe(403);
-    expect((await request(app).get('/api/patients/11111111-1111-4111-8111-111111111111/timeline').set(h)).status).toBe(403);
     expect((await request(app).get('/api/patients/11111111-1111-4111-8111-111111111111/lab-trends').set(h)).status).toBe(403);
   });
 
   it('admin can read the full EHR but cannot create or edit records', async () => {
     const h = { 'x-user': user('admin') };
     expect((await request(app).get('/api/patients/11111111-1111-4111-8111-111111111111').set(h)).status).toBe(200);
-    expect((await request(app).get('/api/patients/11111111-1111-4111-8111-111111111111/timeline').set(h)).status).toBe(200);
     expect((await request(app).post('/api/patients').set(h).send({})).status).toBe(403);
     expect((await request(app).patch('/api/patients/11111111-1111-4111-8111-111111111111').set(h).send({})).status).toBe(403);
   });

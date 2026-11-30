@@ -19,6 +19,7 @@ const PORTAL_NAV = [
 
 // Staff workspace (role-gated). Shown on its own row so the public nav stays readable.
 const WORKSPACE_NAV = [
+  { to: '/', key: 'dashboard', roles: ['doctor'] as const },
   { to: '/patients', key: 'patients', roles: ['doctor', 'admin'] as const },
   { to: '/patient-prescriptions', key: 'findPatient', roles: ['doctor', 'admin'] as const },
   { to: '/prescriptions/new', key: 'writePrescription', roles: ['doctor'] as const },
@@ -32,6 +33,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  // Each page starts at the top. Without this, navigating (e.g. to the homepage via Dashboard)
+  // keeps the previous scroll position and lands partway down the page.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+  }, [pathname]);
+
   const isActive = (to: string) => pathname === to || (to !== '/' && pathname.startsWith(to + '/'));
 
   // The home page opens with a full-screen video, so its header floats transparently over it.
@@ -68,7 +75,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <header
         className={
           overHero
-            ? 'absolute inset-x-0 top-0 z-30 text-white'
+            ? 'absolute inset-x-0 top-0 z-30 bg-gradient-to-b from-slate-900/70 to-transparent text-white'
             : 'relative z-30 border-b bg-white'
         }
         onMouseLeave={() => setOpenMenu(null)}
@@ -76,7 +83,8 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* One aligned row on desktop: brand | portal sections (centred) | language and account.
             Stacks on phones: brand and controls on top, portal sections below. */}
         <div className="mx-auto grid max-w-6xl grid-cols-2 items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6 md:grid-cols-[1fr_auto_1fr]">
-          <Link to="/" className="justify-self-start text-lg font-bold tracking-tight md:col-start-1 md:row-start-1">
+          <Link to="/" className="flex items-center gap-2 justify-self-start text-lg font-bold tracking-tight md:col-start-1 md:row-start-1">
+            <img src="/brand/aorta-logo.png" alt="" className="h-14 w-14 rounded-full bg-white object-contain" />
             {t('brand')}
           </Link>
           <div className="flex items-center justify-self-end gap-4 text-sm md:col-start-3 md:row-start-1">

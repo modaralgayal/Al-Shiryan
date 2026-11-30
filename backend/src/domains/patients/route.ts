@@ -5,7 +5,7 @@ import { requireRole } from '../../auth/rbac';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import { patientCreateSchema, patientUpdateSchema, patientListQuerySchema } from '@aorta-iq/shared';
 import { createPatient, listPatients, getPatientRow, updatePatient, toPatientView } from './service';
-import { loadPatientPrescriptions, buildTimeline } from './timeline';
+import { loadPatientPrescriptions } from './timeline';
 import { buildLabTrends } from './labs';
 import { audit } from '../../services/auditLog';
 
@@ -41,15 +41,6 @@ patientsRouter.get('/:id', asyncRoute(async (req, res) => {
   const patient = toPatientView(row);
   const electronicPrescriptions = await loadPatientPrescriptions(row.id);
   res.json({ patient, electronicPrescriptions });
-}));
-
-patientsRouter.get('/:id/timeline', asyncRoute(async (req, res) => {
-  const row = await getPatientRow(req.params.id!);
-  if (!row) return res.status(404).json({ error: 'not_found' });
-  const patient = toPatientView(row);
-  const rxs = await loadPatientPrescriptions(row.id);
-  await audit(req.user!.id, 'ehr_timeline_view', 'patients', row.id, { patientId: row.patientId });
-  res.json({ events: buildTimeline(patient, rxs) });
 }));
 
 patientsRouter.get('/:id/lab-trends', asyncRoute(async (req, res) => {

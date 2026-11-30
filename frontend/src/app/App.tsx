@@ -36,14 +36,8 @@ export default function App() {
         <Route path="/authorities" element={<Authorities />} />
         <Route path="/events" element={<Events />} />
         {/* Role-gated app sections (S2/S3 features mount here) */}
-        <Route
-          path="/dashboard"
-          element={
-            <RequireRole roles={['doctor', 'pharmacist', 'admin']}>
-              <Home />
-            </RequireRole>
-          }
-        />
+        {/* The homepage is the dashboard for every signed-in role. */}
+        <Route path="/dashboard" element={<Navigate to="/" replace />} />
         <Route
           path="/patients"
           element={

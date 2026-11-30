@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { asyncRoute } from '../../core/asyncRoute';
 import { z } from 'zod';
-import { eq, and, isNull } from 'drizzle-orm';
+import { eq, and, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { users } from '../../db/schema';
 import {
@@ -42,6 +42,7 @@ function toUser(u: typeof users.$inferSelect): User {
     invitedBy: u.invitedBy,
     doctorId: u.doctorId ?? null,
     pharmacistId: u.pharmacistId ?? null,
+    privacyAcceptedAt: u.privacyAcceptedAt?.toISOString() ?? null,
     createdAt: u.createdAt.toISOString(),
   };
 }
@@ -142,3 +143,20 @@ authRouter.post('/logout', authenticate, asyncRoute(async (req, res) => {
 authRouter.get('/me', authenticate, (req, res) => {
   res.json({ user: req.user });
 });
+
+// Doctor / pharmacist ticks the copyright + confidentiality undertaking. Idempotent:
+// the first acceptance time is kept.
+authRouter.post('/privacy-ack', authenticate, asyncRoute(async (req, res) => {
+  const me = req.user!;
+  if (me.role !== 'doctor' && me.role !== 'pharmacist') {
+    return res.status(403).json({ error: 'not_applicable' });
+  }
+  const [updated] = await db
+    .update(users)
+    .set({ privacyAcceptedAt: sql`COALESCE(${users.privacyAcceptedAt}, now())` })
+    .where(eq(users.id, me.id))
+    .returning();
+  if (!updated) return res.status(404).json({ error: 'not_found' });
+  await audit(me.id, 'privacy_undertaking_accepted', 'users', me.id, {});
+  res.json({ user: toUser(updated) });
+}));

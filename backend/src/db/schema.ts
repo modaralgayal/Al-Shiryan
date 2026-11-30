@@ -48,6 +48,9 @@ export const users = pgTable('users', {
   pharmacistId: text('pharmacist_id'),
   status: text('status').notNull().default('invited'),
   invitedBy: uuid('invited_by'),
+  // When a doctor / pharmacist ticked the copyright + confidentiality undertaking.
+  // NULL until accepted; the frontend blocks staff pages until it is set.
+  privacyAcceptedAt: timestamp('privacy_accepted_at', { withTimezone: true }),
   ...lifecycle,
 });
 

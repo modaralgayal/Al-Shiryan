@@ -17,6 +17,8 @@ const userSchema = z.object({
   // Professional IDs self-assigned at registration (doctor / pharmacist only).
   doctorId: z.string().nullable(),
   pharmacistId: z.string().nullable(),
+  // ISO time the copyright + confidentiality undertaking was accepted; null if not yet.
+  privacyAcceptedAt: z.string().nullable(),
   createdAt: z.string(),
 });
 export type User = z.infer<typeof userSchema>;

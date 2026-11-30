@@ -1,9 +1,9 @@
-import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PlaceholderCard } from '../../../shared/components/PlaceholderCard';
 import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { HomeHero } from '../components/HomeHero';
+import { DoctorServices } from '../components/DoctorServices';
 import { LearnAbout } from '../components/LearnAbout';
 import { ContactForm } from '../components/ContactForm';
 import { Reveal } from '../components/Reveal';
@@ -11,21 +11,12 @@ import { Reveal } from '../components/Reveal';
 export default function Home() {
   const { t } = useTranslation();
   const { user } = useAuth();
-  const { pathname } = useLocation();
-  const showDoctorHeader = pathname === '/dashboard' && user?.role === 'doctor';
 
   return (
     <div className="space-y-16">
       <HomeHero />
 
-      {showDoctorHeader && (
-        <Reveal>
-          <section className="rounded-2xl border border-brand-200 bg-brand-50 p-6">
-            <h2 className="text-xl font-bold text-brand-800">{t('doctorPortalTitle')}</h2>
-            <p className="mt-2 max-w-3xl text-slate-700">{t('doctorPortalDesc')}</p>
-          </section>
-        </Reveal>
-      )}
+      {user?.role === 'doctor' && <DoctorServices />}
 
       <Reveal>
         <LearnAbout />

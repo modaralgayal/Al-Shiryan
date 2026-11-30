@@ -34,10 +34,9 @@ type Prescription = {
   items: { drugName: string | null; amount: number; status: string }[];
 };
 
-type TimelineEvent = { kind: string; date: string; title: string; detail?: string };
 type LabSeries = { key: string; label: string; unit: string | null; points: { date: string; value: number }[] };
 
-const TABS = ['info', 'encounters', 'allergies', 'medications', 'reports', 'timeline', 'labs', 'qr'] as const;
+const TABS = ['info', 'encounters', 'allergies', 'medications', 'reports', 'labs', 'qr'] as const;
 type Tab = (typeof TABS)[number];
 
 export default function PatientDetail() {
@@ -58,7 +57,6 @@ export default function PatientDetail() {
     mutationFn: (body: Row) => api.patch<{ patient: PatientRecord }>(`/api/patients/${id}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['patient', id] });
-      qc.invalidateQueries({ queryKey: ['timeline', id] });
       qc.invalidateQueries({ queryKey: ['labs', id] });
     },
   });
@@ -103,8 +101,12 @@ export default function PatientDetail() {
       {tab === 'info' && (
         <Panel title={t('ehrTab_info')}>
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <Field label={t('contactNumber')} value={p.contactNumber} />
-            <Field label={t('dateOfBirth')} value={p.dateOfBirth} />
+            <Field label={t('name')} value={p.name} />
+            <Field label={t('patientId')} value={<span dir="ltr">{p.patientId}</span>} />
+            <Field label={t('age')} value={p.age ?? null} />
+            <Field label={t('gender')} value={p.gender ? t(`gender_${p.gender}`) : null} />
+            <Field label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
+            <Field label={t('contactNumber')} value={<span dir="ltr">{p.contactNumber}</span>} />
           </dl>
           <h4 className="mt-6 font-semibold">{t('medicalHistory')}</h4>
           <MedicalHistoryForm
@@ -121,11 +123,11 @@ export default function PatientDetail() {
             <AddEntry
               fields={[
                 { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
-                { name: 'symptoms', label: 'symptoms' },
-                { name: 'diagnosis', label: 'diagnosis' },
-                { name: 'treatment', label: 'treatment' },
-                { name: 'clinicalNotes', label: 'clinicalNotes', wide: true },
-                { name: 'followUp', label: 'followUp' },
+                { name: 'symptoms', label: 'symptoms', multiline: true, wide: true },
+                { name: 'diagnosis', label: 'diagnosis', multiline: true, wide: true },
+                { name: 'treatment', label: 'treatment', multiline: true, wide: true },
+                { name: 'clinicalNotes', label: 'clinicalNotes', multiline: true, wide: true },
+                { name: 'followUp', label: 'followUp', multiline: true, wide: true },
               ]}
               pending={patch.isPending}
               onAdd={(v) => addTo('encounters', v)}
@@ -142,7 +144,7 @@ export default function PatientDetail() {
               fields={[
                 { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
                 { name: 'substance', label: 'substance', required: true },
-                { name: 'reaction', label: 'reaction' },
+                { name: 'reaction', label: 'reaction', multiline: true, wide: true },
                 { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
               ]}
               pending={patch.isPending}
@@ -162,7 +164,7 @@ export default function PatientDetail() {
                 { name: 'dose', label: 'dose' },
                 { name: 'frequency', label: 'frequency' },
                 { name: 'startDate', label: 'startDate', type: 'date' },
-                { name: 'notes', label: 'notes', wide: true },
+                { name: 'notes', label: 'notes', multiline: true, wide: true },
               ]}
               pending={patch.isPending}
               onAdd={(v) => addTo('currentMedications', v)}
@@ -209,7 +211,7 @@ export default function PatientDetail() {
               fields={[
                 { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
                 { name: 'bodyPart', label: 'bodyPart' },
-                { name: 'report', label: 'report', wide: true },
+                { name: 'report', label: 'report', multiline: true, wide: true },
                 { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
               ]}
               pending={patch.isPending}
@@ -228,7 +230,6 @@ export default function PatientDetail() {
         </Panel>
       )}
 
-      {tab === 'timeline' && <TimelinePanel id={id} />}
       {tab === 'labs' && <LabTrendsPanel id={id} />}
       {tab === 'qr' && canWrite && <QrPanel id={id} />}
 
@@ -392,6 +393,8 @@ type FieldSpec = {
   options?: string[];
   required?: boolean;
   wide?: boolean;
+  /** Worded descriptions get a multi-line box instead of a single-line input. */
+  multiline?: boolean;
 };
 
 /** Generic "add one entry" form. Empty optional fields are dropped so the schema defaults apply. */
@@ -434,6 +437,13 @@ function AddEntry({
                 <option key={o} value={o}>{t(`opt_${o}`)}</option>
               ))}
             </select>
+          ) : f.multiline ? (
+            <textarea
+              id={`add-${f.name}`}
+              rows={5}
+              {...register(f.name, { required: !!f.required })}
+              className="mt-1 w-full rounded border px-2 py-1.5"
+            />
           ) : (
             <input
               id={`add-${f.name}`}
@@ -469,7 +479,7 @@ function MedicalHistoryForm({
   const area = (name: 'chronicDiseases' | 'previousDiseases' | 'surgeries', label: string) => (
     <div>
       <label className="block text-sm" htmlFor={`mh-${name}`}>{t(label)}</label>
-      <textarea id={`mh-${name}`} rows={2} disabled={disabled} {...register(name)} className="mt-1 w-full rounded border px-2 py-1.5 disabled:bg-slate-50" />
+      <textarea id={`mh-${name}`} rows={5} disabled={disabled} {...register(name)} className="mt-1 w-full rounded border px-2 py-1.5 disabled:bg-slate-50" />
     </div>
   );
   return (
@@ -481,28 +491,6 @@ function MedicalHistoryForm({
         <button className="rounded bg-brand-700 px-4 py-2 text-sm text-white">{t('save')}</button>
       )}
     </form>
-  );
-}
-
-function TimelinePanel({ id }: { id: string }) {
-  const { t } = useTranslation();
-  const q = useQuery({
-    queryKey: ['timeline', id],
-    queryFn: () => api.get<{ events: TimelineEvent[] }>(`/api/patients/${id}/timeline`),
-  });
-  return (
-    <Panel title={t('ehrTab_timeline')}>
-      {q.data?.events.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
-      <ol className="space-y-3 border-s-2 ps-4 text-sm">
-        {(q.data?.events ?? []).map((e, i) => (
-          <li key={i}>
-            <span className="text-slate-500" dir="ltr">{e.date}</span> · <span className="font-medium">{t(`timeline_${e.kind}`)}</span>
-            <div>{e.title}</div>
-            {e.detail && <div className="text-slate-600">{e.detail}</div>}
-          </li>
-        ))}
-      </ol>
-    </Panel>
   );
 }
 

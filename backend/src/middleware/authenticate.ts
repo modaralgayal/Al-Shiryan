@@ -38,6 +38,7 @@ export async function authenticate(
         fullName?: string;
         doctorId?: string;
         pharmacistId?: string;
+        privacyAcceptedAt?: string | null;
         createdAt?: string;
       };
       if (!u?.id || !u?.role) {
@@ -54,6 +55,7 @@ export async function authenticate(
         invitedBy: null,
         doctorId: u.doctorId ?? null,
         pharmacistId: u.pharmacistId ?? null,
+        privacyAcceptedAt: u.privacyAcceptedAt ?? null,
         createdAt: u.createdAt ?? new Date().toISOString(),
       };
       next();
@@ -91,6 +93,7 @@ export async function authenticate(
       invitedBy: u.invitedBy,
       doctorId: u.doctorId ?? null,
       pharmacistId: u.pharmacistId ?? null,
+      privacyAcceptedAt: u.privacyAcceptedAt?.toISOString() ?? null,
       createdAt: u.createdAt.toISOString(),
     };
     next();

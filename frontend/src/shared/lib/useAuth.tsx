@@ -19,13 +19,15 @@ interface AuthCtx {
   firebaseUser: FbUser | null;
   user: User | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<User>;
   logout: () => Promise<void>;
   register: (
     idToken: string,
     inviteToken: string,
     extra?: { fullName?: string; doctorId?: string; pharmacistId?: string },
-  ) => Promise<void>;
+  ) => Promise<User>;
+  /** Doctor / pharmacist ticks the copyright + confidentiality undertaking. */
+  acknowledgePrivacy: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
@@ -67,6 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const idToken = await cred.user.getIdToken();
     const res = await api.post<{ user: User }>('/api/auth/login', { idToken });
     setUser(res.user);
+    return res.user;
   }
 
   async function logout() {
@@ -82,10 +85,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ) {
     const res = await api.post<{ user: User }>('/api/auth/register', { idToken, inviteToken, ...extra });
     setUser(res.user);
+    return res.user;
+  }
+
+  async function acknowledgePrivacy() {
+    const res = await api.post<{ user: User }>('/api/auth/privacy-ack');
+    setUser(res.user);
   }
 
   return (
-    <Ctx.Provider value={{ firebaseUser, user, loading, login, logout, register }}>
+    <Ctx.Provider
+      value={{ firebaseUser, user, loading, login, logout, register, acknowledgePrivacy }}
+    >
       {children}
     </Ctx.Provider>
   );
