@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PlaceholderCard } from '../../../shared/components/PlaceholderCard';
-import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { HomeHero } from '../components/HomeHero';
 import { DoctorServices } from '../components/DoctorServices';
@@ -51,7 +50,7 @@ export default function Home() {
 
       <Reveal>
         <section className="rounded-3xl bg-brand-700 px-6 py-12 text-white sm:px-10">
-          <div className="grid items-center gap-10 lg:grid-cols-2">
+          <div className="grid items-center gap-10">
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-brand-100">{t('research')}</p>
               <h2 className="mt-2 text-2xl font-bold">{t('phResearchBody')}</h2>
@@ -64,13 +63,6 @@ export default function Home() {
                 </Reveal>
               </div>
             </div>
-            <Reveal delay={200}>
-              <div className="overflow-hidden rounded-2xl shadow-xl">
-                <div className="aspect-[4/3]">
-                  <BrandPhoto name="research-lab" alt="" sizes="(min-width: 1024px) 45vw, 100vw" />
-                </div>
-              </div>
-            </Reveal>
           </div>
         </section>
       </Reveal>
