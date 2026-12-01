@@ -9,18 +9,21 @@ export function PlaceholderCard({
   body,
   icon,
   image,
+  fit = 'cover',
 }: {
   title: string;
   body: string;
   icon?: ReactNode;
   image?: BrandImage;
+  /** 'contain' shows the whole picture (no cropping) for screenshots. */
+  fit?: 'cover' | 'contain';
 }) {
   const { t } = useTranslation();
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
       {image ? (
-        <div className="relative aspect-[4/3] overflow-hidden">
-          <BrandPhoto name={image} alt={title} className="transition duration-500 group-hover:scale-105" />
+        <div className="relative flex aspect-[4/3] items-center justify-center overflow-hidden bg-slate-50">
+          <BrandPhoto name={image} alt={title} fit={fit} className="transition duration-500 group-hover:scale-105" />
           <span className="absolute start-3 top-3 rounded-full bg-white/90 px-2.5 py-0.5 text-xs font-medium text-brand-700 backdrop-blur">
             {t('comingSoon')}
           </span>

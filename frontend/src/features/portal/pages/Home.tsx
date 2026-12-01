@@ -18,9 +18,12 @@ export default function Home() {
 
       {user?.role === 'doctor' && <DoctorServices />}
 
-      <Reveal>
-        <LearnAbout />
-      </Reveal>
+      {/* Doctors get the DoctorServices section instead of the "Learn about" block. */}
+      {user?.role !== 'doctor' && (
+        <Reveal>
+          <LearnAbout />
+        </Reveal>
+      )}
 
       <Reveal>
         <section>

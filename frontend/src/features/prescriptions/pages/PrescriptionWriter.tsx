@@ -15,6 +15,7 @@ import { DrugAutocomplete } from '../../../shared/components/DrugAutocomplete';
 import { PatientAutocomplete } from '../../../shared/components/PatientAutocomplete';
 import { PrescriptionPrint } from '../../../shared/components/PrescriptionPrint';
 import { usePersistedState, clearDrafts } from '../../../shared/lib/usePersistedState';
+import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 
 /** One medication line: a drug, its own instructions (dose is written inside them), and a quantity. */
 interface Item {
@@ -283,6 +284,10 @@ export default function PrescriptionWriter() {
   const ageShown = patient.patientDateOfBirth ? ageText(patient.patientDateOfBirth) : patient.patientAge;
 
   return (
+    <div className="w-full space-y-6">
+      <div className="overflow-hidden rounded-2xl shadow-sm">
+        <BrandPhoto name="eprescription" alt="" sizes="100vw" fit="natural" />
+      </div>
     <div className="w-full rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
       <h2 className="text-2xl font-bold">{t('rxForm.title')}</h2>
       <p className="mt-1 text-sm text-slate-500">{t('rxForm.subtitle')}</p>
@@ -504,6 +509,7 @@ export default function PrescriptionWriter() {
           <PrescriptionPrint prescription={created} />
         </div>
       )}
+    </div>
     </div>
   );
 }

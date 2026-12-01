@@ -28,3 +28,14 @@ a way that suggests endorsement by the people shown.
   partners' own websites. Their trademarks belong to the respective companies. Confirm with the
   client that the logos may be displayed. The Medbase logo source (medbase-logo-1.svg) should be
   confirmed as the correct brand asset.
+
+## Client-supplied images (public/brand)
+
+Added from screenshots and images supplied by the client. Files: `eprescription-*`, `ehr-*`,
+`health-id-*`, `ebmg-*`, `medbase-*` (WebP, 600 and 1200 px wide).
+
+- `ebmg-*`: screenshot of the EBMG (Evidence-Based Medicine Guidelines) website. Third-party content.
+- `medbase-*`: screenshot of the Medbase riskbase interface. Third-party content.
+- The remaining three are illustrations supplied by the client. Their origin and licence are not recorded.
+
+The client must confirm they may be displayed on the site before launch.

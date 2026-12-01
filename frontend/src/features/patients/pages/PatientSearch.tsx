@@ -7,6 +7,7 @@ import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 import type { PatientOption } from '../../../shared/components/PatientAutocomplete';
 import { Detail } from '../../../shared/components/Detail';
+import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
@@ -62,6 +63,9 @@ export default function PatientSearch() {
 
   return (
     <div className="mx-auto w-full space-y-6">
+      <div className="overflow-hidden rounded-2xl shadow-sm">
+        <BrandPhoto name="health-id" alt="" sizes="100vw" fit="natural" />
+      </div>
       <div className="text-center">
         <h2 className="text-2xl font-bold">{t('findPatient')}</h2>
         <div className="mx-auto mt-4 max-w-xl">

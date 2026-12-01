@@ -173,16 +173,7 @@ export default function PatientDetail() {
           <Items items={p.currentMedications ?? []} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} />
 
           <h4 className="mt-6 font-semibold">{t('electronicPrescriptions')}</h4>
-          {rx.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
-          <ul className="divide-y text-sm">
-            {rx.map((r) => (
-              <li key={r.id} className="py-2">
-                <span dir="ltr" className="font-medium">{r.prescriptionCode ?? r.id.slice(0, 8)}</span>{' '}
-                · {new Date(r.issuedAt).toLocaleDateString()} · {t(`rxStatus_${r.status}`)}
-                <div className="text-slate-600">{r.items.map((i) => i.drugName ?? '—').join(', ')}</div>
-              </li>
-            ))}
-          </ul>
+          <PrescriptionHistory prescriptions={rx} />
         </Panel>
       )}
 
@@ -348,6 +339,71 @@ function DocumentsSection({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+const RX_BADGE: Record<string, string> = {
+  active: 'bg-green-100 text-green-700',
+  partial: 'bg-amber-100 text-amber-700',
+  completed: 'bg-brand-100 text-brand-700',
+  cancelled: 'bg-slate-200 text-slate-600',
+};
+
+/**
+ * The patient's full electronic prescription history, newest first. Each prescription is badged
+ * Active (nothing dispensed yet), Partly dispensed, Dispensed or Cancelled, with per-item progress.
+ */
+function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] }) {
+  const { t } = useTranslation();
+  if (prescriptions.length === 0) return <p className="text-sm text-slate-500">{t('noEntries')}</p>;
+
+  const counts: Record<string, number> = {};
+  for (const r of prescriptions) counts[r.status] = (counts[r.status] ?? 0) + 1;
+
+  return (
+    <div className="space-y-3">
+      <ul className="flex flex-wrap gap-2 text-xs">
+        {Object.keys(RX_BADGE)
+          .filter((s) => counts[s])
+          .map((s) => (
+            <li key={s} className={`rounded-full px-2.5 py-1 font-medium ${RX_BADGE[s]}`}>
+              {t(`rxStatus_${s}`)}: {counts[s]}
+            </li>
+          ))}
+      </ul>
+
+      <ul className="divide-y text-sm">
+        {prescriptions.map((r) => {
+          const given = r.items.filter((i) => i.status === 'given').length;
+          return (
+            <li key={r.id} className={`py-3 ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span dir="ltr" className="font-medium">{r.prescriptionCode ?? r.id.slice(0, 8)}</span>
+                <span className="text-slate-500">· {new Date(r.issuedAt).toLocaleDateString()}</span>
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${RX_BADGE[r.status] ?? 'bg-slate-100 text-slate-600'}`}>
+                  {t(`rxStatus_${r.status}`)}
+                </span>
+                {r.status !== 'cancelled' && r.items.length > 0 && (
+                  <span className="text-xs text-slate-500">{t('rxGivenCount', { given, total: r.items.length })}</span>
+                )}
+              </div>
+              {r.doctorFullName && <div className="text-xs text-slate-500">{r.doctorFullName}</div>}
+              <ul className="mt-2 space-y-1">
+                {r.items.map((i, idx) => (
+                  <li key={idx} className="flex flex-wrap items-center gap-2 text-slate-700">
+                    <span>{i.drugName ?? '—'}</span>
+                    <span className="text-slate-500">× {i.amount}</span>
+                    <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
+                      {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

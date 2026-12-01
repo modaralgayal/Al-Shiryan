@@ -54,6 +54,9 @@ const resources = {
       rxStatus_partial: 'Partly dispensed',
       rxStatus_completed: 'Dispensed',
       rxStatus_cancelled: 'Cancelled',
+      rxItemGiven: 'Dispensed',
+      rxItemPending: 'Not yet dispensed',
+      rxGivenCount: '{{given}} of {{total}} items dispensed',
       labResults: 'Lab results',
       testName: 'Test name',
       value: 'Value',
@@ -224,6 +227,11 @@ const resources = {
       phPortalsBodyB: 'Tools and reference material for doctors and pharmacists.',
       phPortalsTitleC: 'Patient information',
       phPortalsBodyC: 'Plain-language guidance for patients and families.',
+      portalMedbaseBody:
+        'Evidence-based drug information for healthcare professionals. Live access will be connected once the Medbase API is available.',
+      portalDuodecimTitle: 'Duodecim',
+      portalDuodecimBody:
+        'Evidence-based clinical guidelines and medical knowledge from Duodecim. Live access will be connected once the Duodecim API is available.',
       phEventsTitle: 'No upcoming events',
       phEventsBody: 'Conferences, webinars and training sessions will be announced here.',
       invalidInvite: 'Invalid or missing invite link.',
@@ -387,6 +395,9 @@ const resources = {
       rxStatus_partial: 'صُرف جزء منها',
       rxStatus_completed: 'مكتملة',
       rxStatus_cancelled: 'ملغاة',
+      rxItemGiven: 'صُرف',
+      rxItemPending: 'لم يُصرف بعد',
+      rxGivenCount: 'صُرف {{given}} من {{total}} أصناف',
       labResults: 'نتائج التحاليل',
       testName: 'اسم التحليل',
       value: 'القيمة',
@@ -557,6 +568,11 @@ const resources = {
       phPortalsBodyB: 'أدوات ومراجع للأطباء والصيادلة.',
       phPortalsTitleC: 'معلومات المرضى',
       phPortalsBodyC: 'إرشادات مبسطة للمرضى وعائلاتهم.',
+      portalMedbaseBody:
+        'معلومات دوائية قائمة على الأدلة للكوادر الصحية. سيُربط الوصول المباشر عند توفر واجهة Medbase البرمجية.',
+      portalDuodecimTitle: 'Duodecim',
+      portalDuodecimBody:
+        'إرشادات سريرية ومعرفة طبية قائمة على الأدلة من Duodecim. سيُربط الوصول المباشر عند توفر واجهة Duodecim البرمجية.',
       phEventsTitle: 'لا توجد فعاليات قادمة',
       phEventsBody: 'سيتم الإعلان هنا عن المؤتمرات والندوات الإلكترونية والدورات التدريبية.',
       invalidInvite: 'رابط الدعوة غير صالح أو مفقود.',

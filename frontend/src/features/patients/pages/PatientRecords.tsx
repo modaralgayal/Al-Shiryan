@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { patientCreateSchema, type PatientCreate } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
+import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 
 const GENDERS = ['male', 'female', 'other', 'unknown'] as const;
 
@@ -63,6 +64,9 @@ export default function PatientRecords() {
 
   return (
     <div className="grid gap-8 lg:grid-cols-2">
+      <div className="overflow-hidden rounded-2xl shadow-sm lg:col-span-2">
+        <BrandPhoto name="ehr" alt="" sizes="100vw" fit="natural" />
+      </div>
       {canWrite && (
         <section>
           <h2 className="mb-4 text-xl font-semibold">{t('newPatient')}</h2>

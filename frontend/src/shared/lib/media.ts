@@ -5,7 +5,16 @@ import { MEDIA_BASE } from './config';
  * VITE_MEDIA_BASE_URL points at a public CDN bucket when one is configured; otherwise the
  * copies bundled in /public/brand are used, so the site works without any setup.
  */
-export type BrandImage = 'hero-surgery' | 'research-lab' | 'pharmacy-vials' | 'theatre-team';
+export type BrandImage =
+  | 'hero-surgery'
+  | 'research-lab'
+  | 'pharmacy-vials'
+  | 'theatre-team'
+  | 'eprescription'
+  | 'ehr'
+  | 'health-id'
+  | 'ebmg'
+  | 'medbase';
 
 export function brandImageUrl(name: BrandImage, width: 600 | 1200 = 1200): string {
   return `${MEDIA_BASE}/brand/${name}-${width}.webp`;
