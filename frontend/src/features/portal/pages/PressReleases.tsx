@@ -7,11 +7,13 @@ import { Reveal } from '../components/Reveal';
 export default function PressReleases() {
   return (
     <PortalPage titleKey="cardPressReleases">
-      <div className="grid gap-6 sm:grid-cols-2">
+      <div className="columns-1 gap-6 sm:columns-2">
         {PRESS_RELEASES.map((article, i) => (
-          <Reveal key={article.id} delay={(i % 2) * 120}>
-            <PressReleaseCard article={article} />
-          </Reveal>
+          <div key={article.id} className="mb-6 break-inside-avoid">
+            <Reveal delay={i * 100}>
+              <PressReleaseCard article={article} />
+            </Reveal>
+          </div>
         ))}
       </div>
     </PortalPage>
