@@ -14,7 +14,8 @@ export type BrandImage =
   | 'ehr'
   | 'health-id'
   | 'ebmg'
-  | 'medbase';
+  | 'medbase'
+  | 'duodecim';
 
 export function brandImageUrl(name: BrandImage, width: 600 | 1200 = 1200): string {
   return `${MEDIA_BASE}/brand/${name}-${width}.webp`;

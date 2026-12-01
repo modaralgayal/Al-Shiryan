@@ -56,35 +56,40 @@ export function DoctorServices() {
           <Reveal key={s.title} delay={i * 80}>
             <section
               aria-labelledby={`doctor-service-${i}`}
-              className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200"
+              className="flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200 sm:flex-row"
             >
-              <BrandPhoto name={s.image} alt="" sizes="(min-width: 1024px) 60vw, 100vw" fit="natural" />
-              <div className="flex gap-5 p-6 sm:p-7">
-              <span
-                aria-hidden="true"
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-700 font-bold text-white"
-              >
-                {i + 1}
-              </span>
-              <div className="min-w-0 flex-1">
-                <h3 id={`doctor-service-${i}`} className="text-lg font-bold text-slate-900">
-                  {s.title}
-                </h3>
-                <p className="mt-2 leading-relaxed text-slate-600">{s.body}</p>
-                <div className="mt-4">
-                  {s.external ? (
-                    <a href={s.to} target="_blank" rel="noopener noreferrer" className={BUTTON}>
-                      {t('dashOpen')}
-                      <span className="sr-only"> ({s.title})</span>
-                    </a>
-                  ) : (
-                    <Link to={s.to} className={BUTTON}>
-                      {t('dashOpen')}
-                      <span className="sr-only"> ({s.title})</span>
-                    </Link>
-                  )}
+              <div className="flex flex-1 gap-5 p-6 sm:p-7">
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-700 font-bold text-white"
+                >
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <h3 id={`doctor-service-${i}`} className="text-lg font-bold text-slate-900">
+                    {s.title}
+                  </h3>
+                  <p className="mt-2 leading-relaxed text-slate-600">{s.body}</p>
+                  <div className="mt-4">
+                    {s.external ? (
+                      <a href={s.to} target="_blank" rel="noopener noreferrer" className={BUTTON}>
+                        {t('dashOpen')}
+                        <span className="sr-only"> ({s.title})</span>
+                      </a>
+                    ) : (
+                      <Link to={s.to} className={BUTTON}>
+                        {t('dashOpen')}
+                        <span className="sr-only"> ({s.title})</span>
+                      </Link>
+                    )}
+                  </div>
                 </div>
               </div>
+              {/* Small, inset photo: sized by the column, never full-bleed. */}
+              <div className="flex items-center justify-center bg-slate-50 p-4 sm:w-80 sm:shrink-0 sm:p-5">
+                <div className="w-full max-w-[16rem] overflow-hidden rounded-xl sm:max-w-none">
+                  <BrandPhoto name={s.image} alt="" sizes="(min-width: 640px) 320px, 256px" fit="natural" />
+                </div>
               </div>
             </section>
           </Reveal>

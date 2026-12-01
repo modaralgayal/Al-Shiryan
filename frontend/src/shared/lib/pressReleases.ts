@@ -31,7 +31,7 @@ export const PRESS_RELEASES: readonly PressRelease[] = [
     id: 'e-prescription-launch',
     dateline: 'Baghdad, Iraq – July 2026',
     title: 'Aorta Launches a New Electronic Prescription Feature on Its Website',
-    image: 'theatre-team',
+    image: 'eprescription',
     body: [
       'Aorta is proud to announce the launch of a new electronic prescription feature on its website, representing a significant step forward in the company’s digital transformation efforts.',
       'The newly introduced electronic prescription system allows users to access services and processes quickly, securely, and efficiently through a modern online platform. This feature is designed to simplify procedures, improve accessibility, and provide a seamless user experience.',
@@ -44,7 +44,7 @@ export const PRESS_RELEASES: readonly PressRelease[] = [
     id: 'duodecim',
     dateline: 'Baghdad, Iraq – June 2026',
     title: 'Aorta Officially Joins Duodecim and Celebrates International Recognition',
-    image: 'pharmacy-vials',
+    image: 'duodecim',
     body: [
       'Aorta is proud to announce its official presence on the Duodecim platform, marking a significant milestone in the company’s commitment to advancing digital healthcare and expanding its international partnerships.',
       'This achievement reflects Aorta’s dedication to meeting global standards in healthcare technology and strengthening its position within the international digital health community.',
@@ -58,7 +58,7 @@ export const PRESS_RELEASES: readonly PressRelease[] = [
     id: 'medbase-collaboration',
     dateline: 'Baghdad, Iraq – May 2026',
     title: 'Aorta Announces Strategic Collaboration with Medbase to Advance Pharmaceutical Technology',
-    image: 'research-lab',
+    image: 'medbase',
     body: [
       'Aorta is pleased to announce a strategic collaboration with Medbase, marking an important step toward advancing pharmaceutical technology and accelerating digital transformation within the healthcare sector.',
       'This collaboration brings together Aorta’s expertise in healthcare technology with Medbase’s capabilities in pharmaceutical information management. Together, the two companies aim to develop innovative digital solutions that improve the management, accessibility, and exchange of pharmaceutical data while supporting healthcare providers with accurate and reliable information.',
