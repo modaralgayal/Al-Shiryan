@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PlaceholderCard } from '../../../shared/components/PlaceholderCard';
 import { BrandPhoto } from '../../../shared/components/BrandPhoto';
@@ -7,6 +8,8 @@ import { DoctorServices } from '../components/DoctorServices';
 import { LearnAbout } from '../components/LearnAbout';
 import { ContactForm } from '../components/ContactForm';
 import { Reveal } from '../components/Reveal';
+import { PressReleaseCard } from '../components/PressReleaseCard';
+import { PRESS_RELEASES } from '../../../shared/lib/pressReleases';
 
 export default function Home() {
   const { t } = useTranslation();
@@ -32,17 +35,16 @@ export default function Home() {
               <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">{t('latestContent')}</p>
               <h2 className="mt-1 text-2xl font-bold text-slate-900">{t('cardPressReleases')}</h2>
             </div>
+            <Link to="/press-releases" className="shrink-0 text-sm font-semibold text-brand-700 underline">
+              {t('viewAllPressReleases')}
+            </Link>
           </div>
-          <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            <Reveal delay={0}>
-              <PlaceholderCard image="theatre-team" title={t('cardPressReleases')} body={t('phPressBody')} />
-            </Reveal>
-            <Reveal delay={120}>
-              <PlaceholderCard image="research-lab" title={t('cardGeneralArticles')} body={t('phArticlesBody')} />
-            </Reveal>
-            <Reveal delay={240}>
-              <PlaceholderCard image="hero-surgery" title={t('cardMedicalAdviceVideos')} body={t('phVideosBody')} />
-            </Reveal>
+          <div className="grid gap-6 sm:grid-cols-2">
+            {PRESS_RELEASES.map((article, i) => (
+              <Reveal key={article.id} delay={(i % 2) * 120}>
+                <PressReleaseCard article={article} />
+              </Reveal>
+            ))}
           </div>
         </section>
       </Reveal>

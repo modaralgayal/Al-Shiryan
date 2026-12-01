@@ -1,11 +1,15 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { BrandPhoto } from '../../../shared/components/BrandPhoto';
+import type { BrandImage } from '../../../shared/lib/media';
 import { PARTNERS } from '../../../shared/lib/partners';
 import { Reveal } from './Reveal';
 
 interface Service {
   title: string;
   body: string;
+  /** Descriptive photo shown on the card (not on the destination page). */
+  image: BrandImage;
   /** Internal route, or an external URL that opens in a new tab. */
   to: string;
   external?: boolean;
@@ -20,11 +24,22 @@ export function DoctorServices() {
   const { t } = useTranslation();
 
   const services: Service[] = [
-    { title: t('dashEPrescriptionTitle'), body: t('dashEPrescriptionBody'), to: '/prescriptions/new' },
-    { title: t('dashEhrTitle'), body: t('dashEhrBody'), to: '/patients' },
-    { title: t('dashHealthIdTitle'), body: t('dashHealthIdBody'), to: '/patient-prescriptions' },
-    { title: t('dashEbmgTitle'), body: t('dashEbmgBody'), to: '/guidelines' },
-    { title: t('dashMedbaseTitle'), body: t('dashMedbaseBody'), to: MEDBASE_URL, external: true },
+    {
+      title: t('dashEPrescriptionTitle'),
+      body: t('dashEPrescriptionBody'),
+      image: 'eprescription',
+      to: '/prescriptions/new',
+    },
+    { title: t('dashEhrTitle'), body: t('dashEhrBody'), image: 'ehr', to: '/patients' },
+    { title: t('dashHealthIdTitle'), body: t('dashHealthIdBody'), image: 'health-id', to: '/patient-prescriptions' },
+    { title: t('dashEbmgTitle'), body: t('dashEbmgBody'), image: 'ebmg', to: '/guidelines' },
+    {
+      title: t('dashMedbaseTitle'),
+      body: t('dashMedbaseBody'),
+      image: 'medbase',
+      to: MEDBASE_URL,
+      external: true,
+    },
   ];
 
   return (
@@ -41,8 +56,10 @@ export function DoctorServices() {
           <Reveal key={s.title} delay={i * 80}>
             <section
               aria-labelledby={`doctor-service-${i}`}
-              className="flex gap-5 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-7"
+              className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200"
             >
+              <BrandPhoto name={s.image} alt="" sizes="(min-width: 1024px) 60vw, 100vw" fit="natural" />
+              <div className="flex gap-5 p-6 sm:p-7">
               <span
                 aria-hidden="true"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-700 font-bold text-white"
@@ -67,6 +84,7 @@ export function DoctorServices() {
                     </Link>
                   )}
                 </div>
+              </div>
               </div>
             </section>
           </Reveal>

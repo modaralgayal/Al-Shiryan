@@ -3,7 +3,6 @@ import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '../../../shared/lib/api';
-import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 
 type GuidelineSummary = { id: string; title: string; updatedAt: string };
 type Guideline = GuidelineSummary & { body: string };
@@ -26,9 +25,6 @@ function GuidelineList() {
   const items = q.data?.guidelines ?? [];
   return (
     <div className="space-y-4">
-      <div className="overflow-hidden rounded-2xl shadow-sm">
-        <BrandPhoto name="ebmg" alt="" sizes="100vw" fit="natural" />
-      </div>
       <h2 className="text-2xl font-semibold">{t('clinicalGuidelines')}</h2>
       <p className="text-sm text-slate-600">{t('guidelinesIntro')}</p>
       {q.isError && <p className="text-sm text-red-600">{(q.error as Error).message}</p>}

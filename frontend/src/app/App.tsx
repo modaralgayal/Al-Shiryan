@@ -10,6 +10,8 @@ import EducationPortal from '../features/portal/pages/EducationPortal';
 import PrivacyStatement from '../features/portal/pages/PrivacyStatement';
 import Authorities from '../features/portal/pages/Authorities';
 import Events from '../features/portal/pages/Events';
+import PressReleases from '../features/portal/pages/PressReleases';
+import PressReleaseDetail from '../features/portal/pages/PressReleaseDetail';
 import PatientRecords from '../features/patients/pages/PatientRecords';
 import PrescriptionWriter from '../features/prescriptions/pages/PrescriptionWriter';
 import PrescriptionList from '../features/prescriptions/pages/PrescriptionList';
@@ -35,6 +37,8 @@ export default function App() {
         <Route path="/privacy-statement" element={<PrivacyStatement />} />
         <Route path="/authorities" element={<Authorities />} />
         <Route path="/events" element={<Events />} />
+        <Route path="/press-releases" element={<PressReleases />} />
+        <Route path="/press-releases/:id" element={<PressReleaseDetail />} />
         {/* Role-gated app sections (S2/S3 features mount here) */}
         {/* The homepage is the dashboard for every signed-in role. */}
         <Route path="/dashboard" element={<Navigate to="/" replace />} />
