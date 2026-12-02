@@ -225,12 +225,17 @@ export function fulfillableSearchCondition(q: string) {
 }
 
 /**
- * Prescriptions the pharmacist can still fulfil: status `active` or `partial`
- * (never `completed` or `cancelled`). Optional `q` = Prescription ID or Patient ID Number.
+ * Prescriptions the pharmacist can look up: `active`, `partial` and `completed` (old prescriptions
+ * already given stay visible, with their dispensed lines marked). `cancelled` is excluded.
+ * Optional `q` = Prescription ID or Patient ID Number.
  */
 export async function listFulfillablePrescriptions(q?: string): Promise<Prescription[]> {
   const conds = [
-    or(eq(prescriptions.status, 'active'), eq(prescriptions.status, 'partial')),
+    or(
+      eq(prescriptions.status, 'active'),
+      eq(prescriptions.status, 'partial'),
+      eq(prescriptions.status, 'completed'),
+    ),
     isNull(prescriptions.deletedAt),
   ];
   if (q) conds.push(fulfillableSearchCondition(q)!);

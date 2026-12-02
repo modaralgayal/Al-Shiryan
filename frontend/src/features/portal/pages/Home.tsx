@@ -1,14 +1,16 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { PlaceholderCard } from '../../../shared/components/PlaceholderCard';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { HomeHero } from '../components/HomeHero';
 import { DoctorServices } from '../components/DoctorServices';
+import { PharmacistPortalIntro } from '../components/PharmacistPortalIntro';
 import { LearnAbout } from '../components/LearnAbout';
 import { ContactForm } from '../components/ContactForm';
 import { Reveal } from '../components/Reveal';
 import { PressReleaseCard } from '../components/PressReleaseCard';
+import { ResearchPaperRow } from '../components/ResearchPaperRow';
 import { PRESS_RELEASES } from '../../../shared/lib/pressReleases';
+import { RESEARCH_PAPERS } from '../../../shared/lib/research';
 
 export default function Home() {
   const { t } = useTranslation();
@@ -17,6 +19,8 @@ export default function Home() {
   return (
     <div className="space-y-16">
       <HomeHero />
+
+      {user?.role === 'pharmacist' && <PharmacistPortalIntro />}
 
       {user?.role === 'doctor' && <DoctorServices />}
 
@@ -52,20 +56,20 @@ export default function Home() {
       </Reveal>
 
       <Reveal>
-        <section className="rounded-3xl bg-brand-700 px-6 py-12 text-white sm:px-10">
-          <div className="grid items-center gap-10">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-widest text-brand-100">{t('research')}</p>
-              <h2 className="mt-2 text-2xl font-bold">{t('phResearchBody')}</h2>
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <Reveal delay={0}>
-                  <PlaceholderCard title={t('phResearchTitleA')} body={t('phResearchBodyA')} />
-                </Reveal>
-                <Reveal delay={150}>
-                  <PlaceholderCard title={t('phResearchTitleB')} body={t('phResearchBodyB')} />
-                </Reveal>
-              </div>
-            </div>
+        <section aria-labelledby="research-title">
+          <div className="mb-6">
+            <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">{t('research')}</p>
+            <h2 id="research-title" className="mt-1 text-2xl font-bold text-slate-900">
+              {t('researchHeading')}
+            </h2>
+          </div>
+          {/* One paper per row, stacked vertically. */}
+          <div className="space-y-6">
+            {RESEARCH_PAPERS.map((paper, i) => (
+              <Reveal key={paper.id} delay={i * 100}>
+                <ResearchPaperRow paper={paper} />
+              </Reveal>
+            ))}
           </div>
         </section>
       </Reveal>
