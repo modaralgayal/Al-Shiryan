@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { ResearchPaper } from '../../../shared/lib/research';
+import { useCopy } from '../../../shared/lib/bilingual';
 
 /**
  * One research paper: large headline with the key phrase in bold on the left,
@@ -7,11 +8,12 @@ import type { ResearchPaper } from '../../../shared/lib/research';
  */
 export function ResearchPaperRow({ paper }: { paper: ResearchPaper }) {
   const { t } = useTranslation();
-  const { before, strong, after } = paper.headline;
+  const copy = useCopy({ en: paper.en, ar: paper.ar });
+  const { before, strong, after } = copy.headline;
   return (
     <article className="grid overflow-hidden rounded-3xl bg-slate-100 md:grid-cols-2">
       <div className="flex flex-col justify-center gap-5 p-8 sm:p-12">
-        <p className="text-sm text-slate-500">{paper.meta}</p>
+        <p className="text-sm text-slate-500">{copy.meta}</p>
         <h3 className="text-2xl font-light leading-snug text-slate-900 sm:text-3xl">
           {before}
           <strong className="font-bold">{strong}</strong>
@@ -24,7 +26,7 @@ export function ResearchPaperRow({ paper }: { paper: ResearchPaper }) {
           className="w-fit border-b-2 border-brand-600 pb-1 text-sm font-semibold uppercase tracking-wide text-slate-900 hover:text-brand-700"
         >
           {t('findOutMore')}
-          <span className="sr-only"> ({paper.title})</span>
+          <span className="sr-only"> ({copy.title})</span>
         </a>
       </div>
 

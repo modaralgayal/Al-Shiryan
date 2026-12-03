@@ -1,18 +1,36 @@
 import { useTranslation } from 'react-i18next';
 import { MedbaseBrochure } from './MedbaseBrochure';
+import { useCopy } from '../../../shared/lib/bilingual';
 
-const MISSION = [
-  'To shape the future of healthcare in Iraq by bridging the gap between medical expertise and advanced digital technology.',
-  'We are committed to empowering healthcare professionals with innovative digital solutions, reliable evidence-based medical knowledge, and internationally recognized standards.',
-  'Our mission is to build a connected, intelligent, and secure healthcare ecosystem that enhances clinical decision-making, promotes medication safety, and improves the quality of patient care across Iraq.',
-];
-const MISSION_TAGLINE = 'Rooted in Iraq. Inspired by global excellence. Driven by innovation.';
+const MISSION = {
+  en: {
+    heading: 'Our Mission',
+    paragraphs: [
+      'To shape the future of healthcare in Iraq by bridging the gap between medical expertise and advanced digital technology.',
+      'We are committed to empowering healthcare professionals with innovative digital solutions, reliable evidence-based medical knowledge, and internationally recognized standards.',
+      'Our mission is to build a connected, intelligent, and secure healthcare ecosystem that enhances clinical decision-making, promotes medication safety, and improves the quality of patient care across Iraq.',
+    ],
+    tagline: 'Rooted in Iraq. Inspired by global excellence. Driven by innovation.',
+    videoLabel: 'Duodecim video',
+  },
+  ar: {
+    heading: 'رسالتنا',
+    paragraphs: [
+      'تشكيل مستقبل الرعاية الصحية في العراق من خلال سد الفجوة بين الخبرة الطبية والتقنية الرقمية المتقدمة.',
+      'نلتزم بتمكين الكوادر الصحية بحلول رقمية مبتكرة، ومعرفة طبية موثوقة قائمة على الأدلة، ومعايير معترف بها دولياً.',
+      'تتمثل مهمتنا في بناء منظومة رعاية صحية مترابطة وذكية وآمنة، تعزز القرار السريري، وترفع سلامة الأدوية، وتحسّن جودة الرعاية المقدمة للمرضى في جميع أنحاء العراق.',
+    ],
+    tagline: 'متجذرون في العراق. مستوحون من التميز العالمي. مدفوعون بالابتكار.',
+    videoLabel: 'فيديو Duodecim',
+  },
+};
 
 const DUODECIM_VIDEOS = ['/media/duodecim-1.mp4', '/media/duodecim-2.mp4'];
 
 /** "Learn about" block under the hero: mission, Duodecim videos, then the Medbase brochure. */
 export function LearnAbout() {
   const { t } = useTranslation();
+  const m = useCopy(MISSION);
   return (
     <div className="space-y-12">
       <section aria-labelledby="learn-about-title" className="space-y-10">
@@ -25,13 +43,13 @@ export function LearnAbout() {
 
         <div className="grid gap-10 rounded-3xl bg-white p-8 shadow-sm ring-1 ring-slate-200 sm:p-12 lg:grid-cols-5">
           <div className="lg:col-span-2">
-            <h3 className="text-3xl font-bold leading-tight text-slate-900">Our Mission</h3>
+            <h3 className="text-3xl font-bold leading-tight text-slate-900">{m.heading}</h3>
           </div>
           <div className="space-y-5 text-base leading-relaxed text-slate-700 lg:col-span-3 sm:text-lg">
-            {MISSION.map((p) => (
+            {m.paragraphs.map((p) => (
               <p key={p}>{p}</p>
             ))}
-            <p className="pt-2 font-semibold text-brand-700">{MISSION_TAGLINE}</p>
+            <p className="pt-2 font-semibold text-brand-700">{m.tagline}</p>
           </div>
         </div>
       </section>
@@ -48,7 +66,7 @@ export function LearnAbout() {
               controls
               playsInline
               preload="metadata"
-              aria-label={`Duodecim video ${i + 1}`}
+              aria-label={`${m.videoLabel} ${i + 1}`}
               className="aspect-video w-full rounded-2xl bg-black shadow-sm"
             />
           ))}
