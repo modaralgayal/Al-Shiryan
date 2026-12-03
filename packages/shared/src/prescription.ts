@@ -50,7 +50,10 @@ const prescriptionItemSchema = prescriptionItemInputSchema.omit({ instructions: 
   // drugDisplayName = doctor-facing name with the manufacturer suffix removed.
   drugName: z.string().nullable().optional(),
   drugDisplayName: z.string().nullable().optional(),
-  drugMolecule: z.string().nullable().optional(), // chemical / generic name
+  drugMolecule: z.string().nullable().optional(),
+  // Dispensing signature, filled once a pharmacist has given the line.
+  dispensedByName: z.string().nullable().optional(),
+  dispensedByPharmacistId: z.string().nullable().optional(), // chemical / generic name
 });
 export type PrescriptionItem = z.infer<typeof prescriptionItemSchema>;
 

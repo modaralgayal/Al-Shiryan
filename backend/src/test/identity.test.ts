@@ -14,7 +14,7 @@ const { db, makeChain } = vi.hoisted(() => {
     from: () => ({
       where: () => chainRows(rows),
       orderBy: () => chainRows(rows),
-      leftJoin: () => ({ where: () => chainRows(rows) }),
+      leftJoin: () => ({ leftJoin: () => ({ where: () => chainRows(rows) }), where: () => chainRows(rows) }),
     }),
   });
   const db: any = {

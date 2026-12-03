@@ -1,45 +1,61 @@
 import { useTranslation } from 'react-i18next';
+import { MedbaseBrochure } from './MedbaseBrochure';
 
-// Thumbnails for the video placeholders. Images come from frontend/public/media (see CREDITS.md).
-const VIDEO_THUMBS = [
-  { src: '/media/section-9628974.webp', title: 'phLearnTitleA', body: 'phLearnBodyA' },
-  { src: '/media/section-2019420.webp', title: 'phLearnTitleB', body: 'phLearnBodyB' },
-  { src: '/media/section-563423.webp', title: 'cardMedicalAdviceVideos', body: 'phVideosBody' },
-] as const;
+const MISSION = [
+  'To shape the future of healthcare in Iraq by bridging the gap between medical expertise and advanced digital technology.',
+  'We are committed to empowering healthcare professionals with innovative digital solutions, reliable evidence-based medical knowledge, and internationally recognized standards.',
+  'Our mission is to build a connected, intelligent, and secure healthcare ecosystem that enhances clinical decision-making, promotes medication safety, and improves the quality of patient care across Iraq.',
+];
+const MISSION_TAGLINE = 'Rooted in Iraq. Inspired by global excellence. Driven by innovation.';
 
-/** "Learn about" heading directly under the hero, followed by the videos section (placeholders for now). */
+const DUODECIM_VIDEOS = ['/media/duodecim-1.mp4', '/media/duodecim-2.mp4'];
+
+/** "Learn about" block under the hero: mission, Duodecim videos, then the Medbase brochure. */
 export function LearnAbout() {
   const { t } = useTranslation();
   return (
-    <section aria-labelledby="learn-about-title" className="space-y-8">
-      <div className="max-w-2xl">
-        <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">{t('learnMore')}</p>
-        <h2 id="learn-about-title" className="mt-2 text-2xl font-bold text-slate-900">
-          {t('learnAbout')}
-        </h2>
-        <p className="mt-2 text-sm leading-relaxed text-slate-500">{t('phLearnBody')}</p>
-      </div>
+    <div className="space-y-12">
+      <section aria-labelledby="learn-about-title" className="space-y-10">
+        <div className="max-w-2xl">
+          <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">{t('learnMore')}</p>
+          <h2 id="learn-about-title" className="mt-2 text-2xl font-bold text-slate-900">
+            {t('learnAbout')}
+          </h2>
+        </div>
 
-      <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-        {VIDEO_THUMBS.map((v) => (
-          <li key={v.src} className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-slate-200">
-            <div className="relative aspect-video overflow-hidden bg-slate-200">
-              <img src={v.src} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-              <span className="absolute inset-0 flex items-center justify-center" aria-hidden="true">
-                <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white/90 text-brand-700 shadow">
-                  <svg viewBox="0 0 24 24" className="h-6 w-6 translate-x-0.5" fill="currentColor">
-                    <path d="M8 5v14l11-7z" />
-                  </svg>
-                </span>
-              </span>
-            </div>
-            <div className="p-5">
-              <h3 className="font-semibold text-slate-900">{t(v.title)}</h3>
-              <p className="mt-1 text-sm text-slate-500">{t(v.body)}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+        <div className="grid gap-10 rounded-3xl bg-white p-8 shadow-sm ring-1 ring-slate-200 sm:p-12 lg:grid-cols-5">
+          <div className="lg:col-span-2">
+            <h3 className="text-3xl font-bold leading-tight text-slate-900">Our Mission</h3>
+          </div>
+          <div className="space-y-5 text-base leading-relaxed text-slate-700 lg:col-span-3 sm:text-lg">
+            {MISSION.map((p) => (
+              <p key={p}>{p}</p>
+            ))}
+            <p className="pt-2 font-semibold text-brand-700">{MISSION_TAGLINE}</p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="duodecim-title" className="space-y-6">
+        <h3 id="duodecim-title" className="text-2xl font-bold text-slate-900">
+          Duodecim
+        </h3>
+        <div className="grid gap-6 lg:grid-cols-2">
+          {DUODECIM_VIDEOS.map((src, i) => (
+            <video
+              key={src}
+              src={src}
+              controls
+              playsInline
+              preload="metadata"
+              aria-label={`Duodecim video ${i + 1}`}
+              className="aspect-video w-full rounded-2xl bg-black shadow-sm"
+            />
+          ))}
+        </div>
+      </section>
+
+      <MedbaseBrochure />
+    </div>
   );
 }

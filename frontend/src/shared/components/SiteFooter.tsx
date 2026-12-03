@@ -14,8 +14,6 @@ export function SiteFooter() {
             <img src="/brand/aorta-logo.png" alt="" className="h-10 w-10 rounded-full bg-white object-contain" />
             {t('brand')}
           </Link>
-          <h2 className="mt-4 text-sm font-semibold text-slate-900">{t('footerWhoTitle')}</h2>
-          <p className="mt-2 text-sm leading-relaxed text-slate-600">{t('footerWhoBody')}</p>
         </div>
 
         <div>

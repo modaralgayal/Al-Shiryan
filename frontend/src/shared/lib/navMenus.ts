@@ -6,7 +6,7 @@ export interface NavLink {
 
 const site = (domain: string): NavLink => ({ label: domain, href: `https://${domain.toLowerCase()}` });
 
-export const NAV_MENUS: Record<'journals' | 'authorities', NavLink[]> = {
+export const NAV_MENUS: Record<'journals' | 'authorities' | 'links', NavLink[]> = {
   journals: [
     'Nejm.org',
     'academic.oup.com',
@@ -25,4 +25,11 @@ export const NAV_MENUS: Record<'journals' | 'authorities', NavLink[]> = {
     'Iraqipharm.com',
     'Iraqiboard.edu.iq',
   ].map(site),
+  links: [
+    { label: 'ICD', href: 'https://icd.who.int/browse/2025-01/mms/en#1218729044' },
+    { label: 'PubMed', href: 'https://pubmed.ncbi.nlm.nih.gov/' },
+    { label: 'WHO', href: 'https://www.who.int/' },
+    { label: 'FDA', href: 'https://www.fda.gov/' },
+    { label: 'EMA', href: 'https://www.ema.europa.eu/en/homepage' },
+  ],
 };

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { Prescription } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
+import { PrescriptionPrint } from '../../../shared/components/PrescriptionPrint';
 
 /** Read-only label/value pair. The pharmacist sees the full prescription but edits nothing here. */
 function Info({ label, value }: { label: string; value: ReactNode }) {
@@ -20,6 +21,8 @@ export default function PharmacistFulfillment() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  // Prescription whose printable copy is open (shows the dispensing signature).
+  const [printId, setPrintId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
 
@@ -126,6 +129,12 @@ export default function PharmacistFulfillment() {
                       <span className="text-slate-500"> · {t('amount')} {it.amount}</span>
                       <span className="ms-2 text-xs text-slate-500">{it.status}</span>
                       {it.instructions && <p className="whitespace-pre-line text-slate-600">{it.instructions}</p>}
+                      {it.status === 'given' && it.dispensedByName && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          {t('dispensedBy')}: {it.dispensedByName}
+                          {it.dispensedByPharmacistId ? ` · ${t('pharmacistId')}: ${it.dispensedByPharmacistId}` : ''}
+                        </p>
+                      )}
                     </div>
                   </li>
                 ))}
@@ -138,6 +147,21 @@ export default function PharmacistFulfillment() {
               >
                 {t('dispenseSelected')} ({chosen.length})
               </button>
+              <button
+                type="button"
+                onClick={() => setPrintId(printId === rx.id ? null : rx.id)}
+                className="ms-2 rounded border px-3 py-1 text-sm"
+              >
+                {t('print')}
+              </button>
+              {printId === rx.id && (
+                <div className="mt-4">
+                  <button type="button" onClick={() => window.print()} className="mb-2 rounded border px-3 py-1 text-sm">
+                    {t('print')}
+                  </button>
+                  <PrescriptionPrint prescription={rx} />
+                </div>
+              )}
             </div>
           );
         })}

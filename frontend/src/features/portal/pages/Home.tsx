@@ -6,6 +6,7 @@ import { DoctorServices } from '../components/DoctorServices';
 import { PharmacistPortalIntro } from '../components/PharmacistPortalIntro';
 import { LearnAbout } from '../components/LearnAbout';
 import { ContactForm } from '../components/ContactForm';
+import { NewEraBand, WhoWeAreBand, ContactDetails } from '../components/AboutBands';
 import { Reveal } from '../components/Reveal';
 import { PressReleaseCard } from '../components/PressReleaseCard';
 import { ResearchPaperRow } from '../components/ResearchPaperRow';
@@ -26,9 +27,14 @@ export default function Home() {
 
       {/* Doctors get the DoctorServices section instead of the "Learn about" block. */}
       {user?.role !== 'doctor' && (
-        <Reveal>
-          <LearnAbout />
-        </Reveal>
+        <>
+          <Reveal>
+            <LearnAbout />
+          </Reveal>
+          <Reveal>
+            <NewEraBand />
+          </Reveal>
+        </>
       )}
 
       <Reveal>
@@ -76,6 +82,14 @@ export default function Home() {
 
       <Reveal>
         <ContactForm />
+      </Reveal>
+
+      <Reveal>
+        <ContactDetails />
+      </Reveal>
+
+      <Reveal>
+        <WhoWeAreBand />
       </Reveal>
     </div>
   );

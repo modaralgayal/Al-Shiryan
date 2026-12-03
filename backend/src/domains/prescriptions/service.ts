@@ -1,5 +1,5 @@
 import { db } from '../../db/client';
-import { prescriptions, prescriptionItems, drugs, users, patients } from '../../db/schema';
+import { prescriptions, prescriptionItems, drugs, users, patients, pharmacistDispenses } from '../../db/schema';
 import { eq, and, isNull, desc, inArray, or, sql } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
 import {
@@ -29,6 +29,9 @@ type PrescriptionRow = typeof prescriptions.$inferSelect;
 type ItemRow = typeof prescriptionItems.$inferSelect & {
   drugName?: string | null;
   drugMolecule?: string | null;
+  /** Dispensing signature: pharmacist name and pharmacist ID, set when the line was given. */
+  dispensedByName?: string | null;
+  dispensedByPharmacistId?: string | null;
 };
 
 /**
@@ -71,19 +74,40 @@ export function serialize(rx: PrescriptionRow, items: ItemRow[]): Prescription {
         drugName: it.drugName ?? null,
         drugDisplayName: it.drugName ? displayDrugName(it.drugName) : null,
         drugMolecule: it.drugMolecule ?? null,
+        dispensedByName: it.dispensedByName ?? null,
+        dispensedByPharmacistId: it.dispensedByPharmacistId ?? null,
       }),
     ),
   };
 }
 
-/** Line items for one prescription, with the drug name + chemical name joined in. */
+/** Line items for one prescription, with the drug name, chemical name and dispensing signature joined in. */
 async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
   const rows = await db
-    .select({ item: prescriptionItems, drugName: drugs.name, drugMolecule: drugs.molecule })
+    .select({
+      item: prescriptionItems,
+      drugName: drugs.name,
+      drugMolecule: drugs.molecule,
+      dispensedByName: pharmacistDispenses.pharmacistName,
+      dispensedByPharmacistId: pharmacistDispenses.pharmacistLicenseId,
+    })
     .from(prescriptionItems)
     .leftJoin(drugs, eq(prescriptionItems.drugId, drugs.id))
+    .leftJoin(pharmacistDispenses, eq(pharmacistDispenses.prescriptionItemId, prescriptionItems.id))
     .where(eq(prescriptionItems.prescriptionId, prescriptionId));
-  return rows.map((r) => ({ ...r.item, drugName: r.drugName, drugMolecule: r.drugMolecule }));
+  // A line can have more than one dispense row; keep the first one seen.
+  const byItem = new Map<string, ItemRow>();
+  for (const r of rows) {
+    if (byItem.has(r.item.id)) continue;
+    byItem.set(r.item.id, {
+      ...r.item,
+      drugName: r.drugName,
+      drugMolecule: r.drugMolecule,
+      dispensedByName: r.dispensedByName,
+      dispensedByPharmacistId: r.dispensedByPharmacistId,
+    });
+  }
+  return [...byItem.values()];
 }
 
 /**

@@ -31,6 +31,10 @@ interface Labels {
   gender: string;
   weight: string;
   signature: string;
+  notes: string;
+  pharmacistSignature: string;
+  pharmacistId: string;
+  dispensedOn: string;
   copyright: string;
   genders: Record<string, string>;
 }
@@ -58,6 +62,10 @@ const EN: Labels = {
   gender: 'Gender',
   weight: 'Weight (kg)',
   signature: 'Electronic signature',
+  notes: 'Doctor notes',
+  pharmacistSignature: 'Dispensed by (pharmacist)',
+  pharmacistId: 'Pharmacist ID',
+  dispensedOn: 'Date dispensed',
   copyright: '© 2026 Alshiryan Alabhar. All rights reserved.',
   genders: { male: 'Male', female: 'Female', other: 'Other', unknown: 'Unknown' },
 };
@@ -85,14 +93,31 @@ const AR: Labels = {
   gender: 'الجنس',
   weight: 'الوزن (كغم)',
   signature: 'التوقيع الإلكتروني',
+  notes: 'ملاحظات الطبيب',
+  pharmacistSignature: 'صرف بواسطة (الصيدلي)',
+  pharmacistId: 'رقم الصيدلي',
+  dispensedOn: 'تاريخ الصرف',
   copyright: '© 2026 Alshiryan Alabhar. جميع الحقوق محفوظة.',
   genders: { male: 'ذكر', female: 'أنثى', other: 'أخرى', unknown: 'غير معروف' },
 };
 
 const or = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v));
 
+/** Pharmacist who gave the lines: name, ID and the latest dispense date. Null until something is given. */
+function dispenserOf(rx: Prescription) {
+  const given = rx.items.filter((it) => it.dispensedByName);
+  if (given.length === 0) return null;
+  const latest = given.map((it) => it.givenAt).filter((d): d is string => !!d).sort().pop();
+  return {
+    name: given[0]!.dispensedByName ?? '',
+    id: given[0]!.dispensedByPharmacistId ?? '',
+    date: latest ? latest.slice(0, 10) : '',
+  };
+}
+
 function Template({ L, rx, rtl }: { L: Labels; rx: Prescription; rtl: boolean }) {
   const issued = rx.prescriptionDate ?? rx.issuedAt.slice(0, 10);
+  const pharmacist = dispenserOf(rx);
   const gender = rx.patientGender ? (L.genders[rx.patientGender] ?? rx.patientGender) : '';
   return (
     <div
@@ -153,6 +178,11 @@ function Template({ L, rx, rtl }: { L: Labels; rx: Prescription; rtl: boolean })
       <p className="mt-4 text-sm">
         <strong>{L.allergies}:</strong> {or(rx.drugAllergies) || '—'}
       </p>
+      {rx.notes && (
+        <p className="mt-2 whitespace-pre-line text-sm">
+          <strong>{L.notes}:</strong> {rx.notes}
+        </p>
+      )}
 
       <table className="mt-3 w-full border text-sm">
         <thead>
@@ -181,6 +211,23 @@ function Template({ L, rx, rtl }: { L: Labels; rx: Prescription; rtl: boolean })
         <p className="mb-6">
           <strong>{L.signature}:</strong> {or(rx.doctorFullName)}
         </p>
+        {pharmacist && (
+          <div className="mb-6">
+            <p>
+              <strong>{L.pharmacistSignature}:</strong> {pharmacist.name}
+            </p>
+            {pharmacist.id && (
+              <p>
+                <strong>{L.pharmacistId}:</strong> {pharmacist.id}
+              </p>
+            )}
+            {pharmacist.date && (
+              <p>
+                <strong>{L.dispensedOn}:</strong> {pharmacist.date}
+              </p>
+            )}
+          </div>
+        )}
       </div>
       <p className="mt-4 text-xs">{L.copyright}</p>
     </div>

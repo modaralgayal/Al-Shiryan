@@ -15,6 +15,7 @@ const PORTAL_NAV = [
   { to: '/medical-education-platform', key: 'medicalEducationPlatform' },
   { to: '/authorities', key: 'authorities', menu: 'authorities' },
   { to: '/events', key: 'events' },
+  { to: '/links', key: 'links', menu: 'links' },
 ] as const;
 
 // Staff workspace (role-gated). Shown on its own row so the public nav stays readable.
@@ -45,7 +46,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const overHero = pathname === '/';
 
   // Which header dropdown (if any) is open. Closes on navigation and on Escape.
-  const [openMenu, setOpenMenu] = useState<'journals' | 'authorities' | null>(null);
+  const [openMenu, setOpenMenu] = useState<'journals' | 'authorities' | 'links' | null>(null);
   useEffect(() => setOpenMenu(null), [pathname]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpenMenu(null);

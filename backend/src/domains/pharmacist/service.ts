@@ -20,6 +20,10 @@ export function computePrescriptionStatus(items: { status: string }[]): Prescrip
  * `pharmacistId` is the authenticated pharmacist (never trusted from the body).
  */
 export async function dispense(pharmacistId: string, prescriptionId: string, itemIds: string[]) {
+  // The same line listed twice would be dispensed twice.
+  if (new Set(itemIds).size !== itemIds.length) {
+    throw Object.assign(new Error('duplicate_item'), { statusCode: 400 });
+  }
   return db.transaction(async (tx) => {
     // Re-derive the pharmacist's professional ID from the authenticated user so the
     // dispense record always carries the dispenser's "signature" (never trusted from
@@ -41,11 +45,23 @@ export async function dispense(pharmacistId: string, prescriptionId: string, ite
       const err = Object.assign(new Error('item_not_on_prescription'), { statusCode: 400 });
       throw err;
     }
+    // Only lines still pending can be given. A line already given (earlier request, another
+    // pharmacist) is refused, and the whole dispense rolls back.
+    const alreadyGiven = items.filter((i) => itemIds.includes(i.id) && i.status !== 'pending');
+    if (alreadyGiven.length > 0) {
+      throw Object.assign(new Error('item_already_given'), { statusCode: 409 });
+    }
     for (const itemId of itemIds) {
-      await tx
+      // The status condition is re-checked by the database, so two concurrent requests
+      // cannot both give the same line.
+      const flipped = await tx
         .update(prescriptionItems)
         .set({ status: 'given', givenBy: pharmacistId, givenAt: new Date() })
-        .where(eq(prescriptionItems.id, itemId));
+        .where(and(eq(prescriptionItems.id, itemId), eq(prescriptionItems.status, 'pending')))
+        .returning({ id: prescriptionItems.id });
+      if (flipped.length === 0) {
+        throw Object.assign(new Error('item_already_given'), { statusCode: 409 });
+      }
       await tx.insert(pharmacistDispenses).values({
         prescriptionItemId: itemId,
         pharmacistId,

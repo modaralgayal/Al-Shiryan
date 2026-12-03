@@ -55,7 +55,7 @@ describe('dispense (transaction)', () => {
           set: (vals: any) => ({
             where: () => {
               updated = items.map((it) => ({ ...it, ...vals }));
-              return {};
+              return { returning: async () => [{ id: 'row' }] };
             },
           }),
         }),
@@ -86,7 +86,7 @@ describe('dispense (transaction)', () => {
           set: (vals: any) => ({
             where: () => {
               updated = items.map((it) => ({ ...it, ...vals }));
-              return {};
+              return { returning: async () => [{ id: 'row' }] };
             },
           }),
         }),
@@ -106,5 +106,23 @@ describe('dispense (transaction)', () => {
       pharmacistName: 'Sara Ali',
       pharmacistLicenseId: 'PH-778',
     });
+  });
+
+  it('refuses a line that is already given (409) and changes nothing', async () => {
+    const items = [{ id: 'i1', status: 'given', givenBy: 'ph0', givenAt: new Date() }];
+    (db as any).transaction = vi.fn(async (fn: any) => {
+      const tx = {
+        select: () => ({ from: () => ({ where: () => items }) }),
+        update: vi.fn(() => ({ set: () => ({ where: () => ({ returning: async () => [] }) }) })),
+        insert: vi.fn(() => ({ values: () => ({}) })),
+      };
+      return fn(tx);
+    });
+    await expect(dispense('ph1', 'rx1', ['i1'])).rejects.toMatchObject({ statusCode: 409 });
+    expect(audit).not.toHaveBeenCalled();
+  });
+
+  it('refuses the same line listed twice (400)', async () => {
+    await expect(dispense('ph1', 'rx1', ['i1', 'i1'])).rejects.toMatchObject({ statusCode: 400 });
   });
 });
