@@ -9,14 +9,13 @@ const BUTTON =
 /**
  * Duodecim EBM Guidelines card. Doctors and pharmacists get a single sign-on button. The server
  * exchanges the client credentials for a one-time token and returns the Duodecim SSO URL.
- * We navigate the current tab to it and also show it as a link, in case the navigation is blocked.
+ * The current tab navigates to it. The token is single-use, so the URL is never shown as a link.
  */
 export function EbmgCard() {
   const { t } = useTranslation();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [ssoUrl, setSsoUrl] = useState<string | null>(null);
   const eligible = user?.role === 'doctor' || user?.role === 'pharmacist';
 
   async function open() {
@@ -24,7 +23,6 @@ export function EbmgCard() {
     setError(null);
     try {
       const { url } = await api.post<{ url: string }>('/api/ebmg/sso');
-      setSsoUrl(url);
       window.location.assign(url);
     } catch (e) {
       const code = e instanceof ApiError ? e.code : undefined;
@@ -50,13 +48,6 @@ export function EbmgCard() {
               <button type="button" onClick={open} disabled={busy} className={BUTTON}>
                 {busy ? t('ebmgOpening') : t('ebmgOpen')}
               </button>
-              {ssoUrl && (
-                <p className="text-sm">
-                  <a href={ssoUrl} className="font-semibold text-brand-700 underline">
-                    {t('ebmgContinue')}
-                  </a>
-                </p>
-              )}
               {error && (
                 <p role="alert" className="text-sm text-red-700">
                   {errorText(error)}
