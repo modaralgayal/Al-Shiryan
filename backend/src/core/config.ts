@@ -15,5 +15,8 @@ export const config = {
   sessionCookieMaxAgeMs: () => Number(process.env.SESSION_COOKIE_MAX_AGE_MS ?? 1_209_600_000),
   adminEmailAllowlist: () => str('ADMIN_EMAIL_ALLOWLIST'),
   devAuthBypass: () => process.env.DEV_AUTH_BYPASS === 'true',
+  /** EBM Guidelines (Duodecim) SSO credentials, issued by Duodecim. Never sent to the browser. */
+  ebmgClientId: () => str('EBMG_CLIENT_ID'),
+  ebmgClientSecret: () => str('EBMG_CLIENT_SECRET'),
   isProd: () => process.env.NODE_ENV === 'production',
 };
