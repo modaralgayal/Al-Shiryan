@@ -24,6 +24,9 @@ export const forbidden = (code = 'forbidden', details?: unknown): never => {
 export const notFound = (code = 'not_found', details?: unknown): never => {
   throw new AppError(code, 404, details);
 };
+export const conflict = (code = 'conflict', details?: unknown): never => {
+  throw new AppError(code, 409, details);
+};
 
 /** Single error handler used by `createApp`. Never leaks stacks/PHI. */
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

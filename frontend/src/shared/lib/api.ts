@@ -1,5 +1,13 @@
 import { API_BASE } from './config';
 
+/** Error from the API. `code` is the server's machine-readable error (e.g. 'validation_failed'). */
+export class ApiError extends Error {
+  constructor(readonly code: string, readonly status: number) {
+    super(code);
+    this.name = 'ApiError';
+  }
+}
+
 /** Thin fetch wrapper. Cookies (the session) are always sent; backend is same-origin-ish. */
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
@@ -9,7 +17,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `request failed: ${res.status}`);
+    throw new ApiError(body.error ?? `request_failed_${res.status}`, res.status);
   }
   if (res.status === 204) return undefined as T; // no body (e.g. DELETE)
   return (await res.json()) as T;

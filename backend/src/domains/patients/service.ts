@@ -1,3 +1,4 @@
+import { conflict } from '../../core/errors';
 import { db } from '../../db/client';
 import { patients, type PatientSections } from '../../db/schema';
 import { eq, ilike, or, and, isNull, desc } from 'drizzle-orm';
@@ -135,11 +136,19 @@ export async function getPatientRow(id: string): Promise<PatientRow | undefined>
   return row;
 }
 
+/** Clinical entry lists. Doctors may edit these but never remove entries (visits, prescriptions, etc.). */
+const APPEND_ONLY_SECTIONS = ['encounters', 'allergies', 'currentMedications', 'labTests', 'radiology', 'documents'] as const;
+
 export async function updatePatient(id: string, input: PatientUpdate, actorId: string): Promise<Patient | null> {
   const existing = await getPatientRow(id);
   if (!existing) return null;
+  const before = readSections(existing.sections);
+  for (const k of APPEND_ONLY_SECTIONS) {
+    const incoming = input[k];
+    if (Array.isArray(incoming) && incoming.length < before[k].length) conflict('entries_cannot_be_removed');
+  }
   const sections = ehrSectionsSchema.parse({
-    ...readSections(existing.sections),
+    ...before,
     ...extractSections(input),
   });
   const [row] = await db

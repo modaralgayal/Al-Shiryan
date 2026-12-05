@@ -3,7 +3,7 @@ import { useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { api } from '../../../shared/lib/api';
+import { api, ApiError } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 
 type Row = Record<string, unknown>;
@@ -39,6 +39,45 @@ type LabSeries = { key: string; label: string; unit: string | null; points: { da
 const TABS = ['info', 'encounters', 'allergies', 'medications', 'reports', 'labs', 'qr'] as const;
 type Tab = (typeof TABS)[number];
 
+const ENCOUNTER_FIELDS: FieldSpec[] = [
+                { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
+                { name: 'symptoms', label: 'symptoms', multiline: true, wide: true },
+                { name: 'diagnosis', label: 'diagnosis', multiline: true, wide: true },
+                { name: 'treatment', label: 'treatment', multiline: true, wide: true },
+                { name: 'clinicalNotes', label: 'clinicalNotes', multiline: true, wide: true },
+                { name: 'followUp', label: 'followUp', multiline: true, wide: true },
+              ];
+
+const ALLERGY_FIELDS: FieldSpec[] = [
+                { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
+                { name: 'substance', label: 'substance', required: true },
+                { name: 'reaction', label: 'reaction', multiline: true, wide: true },
+                { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
+              ];
+
+const MEDICATION_FIELDS: FieldSpec[] = [
+                { name: 'name', label: 'medicationName', required: true },
+                { name: 'dose', label: 'dose' },
+                { name: 'frequency', label: 'frequency' },
+                { name: 'startDate', label: 'startDate', type: 'date' },
+                { name: 'notes', label: 'notes', multiline: true, wide: true },
+              ];
+
+const LAB_FIELDS: FieldSpec[] = [
+                { name: 'testName', label: 'testName', required: true },
+                { name: 'value', label: 'value', type: 'number' },
+                { name: 'unit', label: 'unit' },
+                { name: 'result', label: 'resultText' },
+                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
+              ];
+
+const RADIOLOGY_FIELDS: FieldSpec[] = [
+                { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
+                { name: 'bodyPart', label: 'bodyPart' },
+                { name: 'report', label: 'report', multiline: true, wide: true },
+                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
+              ];
+
 export default function PatientDetail() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
@@ -71,6 +110,13 @@ export default function PatientDetail() {
   const addTo = (section: string, entry: Row) => {
     const current = (p as unknown as Record<string, Row[] | undefined>)[section] ?? [];
     patch.mutate({ [section]: [...current, entry] });
+  };
+
+  // Edit one existing entry in place. Entries can be changed but never removed (the server enforces this).
+  const updateAt = (section: string, index: number, entry: Row) => {
+    const current = [...((p as unknown as Record<string, Row[] | undefined>)[section] ?? [])];
+    current[index] = entry;
+    patch.mutate({ [section]: current });
   };
 
   return (
@@ -108,6 +154,13 @@ export default function PatientDetail() {
             <Field label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
             <Field label={t('contactNumber')} value={<span dir="ltr">{p.contactNumber}</span>} />
           </dl>
+          <h4 className="mt-6 font-semibold">{t('editPatientDetails')}</h4>
+          <DemographicsForm
+            initial={{ name: p.name, gender: p.gender, dateOfBirth: p.dateOfBirth, contactNumber: p.contactNumber }}
+            disabled={!canWrite}
+            pending={patch.isPending}
+            onSave={(v) => patch.mutate(v)}
+          />
           <h4 className="mt-6 font-semibold">{t('medicalHistory')}</h4>
           <MedicalHistoryForm
             initial={p.medicalHistory ?? {}}
@@ -121,19 +174,12 @@ export default function PatientDetail() {
         <Panel title={t('ehrTab_encounters')}>
           {canWrite && (
             <AddEntry
-              fields={[
-                { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
-                { name: 'symptoms', label: 'symptoms', multiline: true, wide: true },
-                { name: 'diagnosis', label: 'diagnosis', multiline: true, wide: true },
-                { name: 'treatment', label: 'treatment', multiline: true, wide: true },
-                { name: 'clinicalNotes', label: 'clinicalNotes', multiline: true, wide: true },
-                { name: 'followUp', label: 'followUp', multiline: true, wide: true },
-              ]}
+              fields={ENCOUNTER_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('encounters', v)}
             />
           )}
-          <Items items={p.encounters ?? []} empty={t('noEntries')} render={(e) => [e.visitDate, e.diagnosis, e.symptoms]} />
+          <EditableItems canEdit={canWrite} items={p.encounters ?? []} fields={ENCOUNTER_FIELDS} empty={t('noEntries')} render={(e) => [e.visitDate, e.diagnosis, e.symptoms]} pending={patch.isPending} onSave={(i, v) => updateAt('encounters', i, v)} />
         </Panel>
       )}
 
@@ -141,17 +187,12 @@ export default function PatientDetail() {
         <Panel title={t('ehrTab_allergies')}>
           {canWrite && (
             <AddEntry
-              fields={[
-                { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
-                { name: 'substance', label: 'substance', required: true },
-                { name: 'reaction', label: 'reaction', multiline: true, wide: true },
-                { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
-              ]}
+              fields={ALLERGY_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('allergies', v)}
             />
           )}
-          <Items items={p.allergies ?? []} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} />
+          <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
         </Panel>
       )}
 
@@ -159,18 +200,12 @@ export default function PatientDetail() {
         <Panel title={t('ehrTab_medications')}>
           {canWrite && (
             <AddEntry
-              fields={[
-                { name: 'name', label: 'medicationName', required: true },
-                { name: 'dose', label: 'dose' },
-                { name: 'frequency', label: 'frequency' },
-                { name: 'startDate', label: 'startDate', type: 'date' },
-                { name: 'notes', label: 'notes', multiline: true, wide: true },
-              ]}
+              fields={MEDICATION_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('currentMedications', v)}
             />
           )}
-          <Items items={p.currentMedications ?? []} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} />
+          <EditableItems canEdit={canWrite} items={p.currentMedications ?? []} fields={MEDICATION_FIELDS} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} pending={patch.isPending} onSave={(i, v) => updateAt('currentMedications', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('electronicPrescriptions')}</h4>
           <PrescriptionHistory prescriptions={rx} />
@@ -182,34 +217,23 @@ export default function PatientDetail() {
           <h4 className="font-semibold">{t('labResults')}</h4>
           {canWrite && (
             <AddEntry
-              fields={[
-                { name: 'testName', label: 'testName', required: true },
-                { name: 'value', label: 'value', type: 'number' },
-                { name: 'unit', label: 'unit' },
-                { name: 'result', label: 'resultText' },
-                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
-              ]}
+              fields={LAB_FIELDS}
               numeric={['value']}
               pending={patch.isPending}
               onAdd={(v) => addTo('labTests', v)}
             />
           )}
-          <Items items={p.labTests ?? []} empty={t('noEntries')} render={(l) => [l.testName, l.value ?? l.result, l.unit, l.reportedAt]} />
+          <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.testName, l.value ?? l.result, l.unit, l.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('radiology')}</h4>
           {canWrite && (
             <AddEntry
-              fields={[
-                { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
-                { name: 'bodyPart', label: 'bodyPart' },
-                { name: 'report', label: 'report', multiline: true, wide: true },
-                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
-              ]}
+              fields={RADIOLOGY_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('radiology', v)}
             />
           )}
-          <Items items={p.radiology ?? []} empty={t('noEntries')} render={(r) => [r.modality, r.bodyPart, r.reportedAt]} />
+          <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.modality, r.bodyPart, r.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('documents')}</h4>
           <DocumentsSection
@@ -224,7 +248,11 @@ export default function PatientDetail() {
       {tab === 'labs' && <LabTrendsPanel id={id} />}
       {tab === 'qr' && canWrite && <QrPanel id={id} />}
 
-      {patch.isError && <p className="text-sm text-red-600">{(patch.error as Error).message}</p>}
+      {patch.isError && (
+        <p role="alert" className="text-sm text-red-600">
+          {t(saveErrorKey(patch.error))}
+        </p>
+      )}
     </div>
   );
 }
@@ -426,6 +454,191 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/**
+ * A list of clinical entries. Each row is expandable and shows every stored field, labelled.
+ * Entries can be edited in place; there is deliberately no delete control.
+ */
+function EditableItems({
+  items,
+  render,
+  empty,
+  canEdit,
+  fields,
+  numeric,
+  pending,
+  onSave,
+}: {
+  items: Row[];
+  render: (r: Row) => unknown[];
+  empty: string;
+  canEdit: boolean;
+  fields: FieldSpec[];
+  numeric?: string[];
+  pending: boolean;
+  onSave: (index: number, entry: Row) => void;
+}) {
+  const { t } = useTranslation();
+  const [editing, setEditing] = useState<number | null>(null);
+  if (items.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
+
+  // Known fields first, in form order; any other stored field afterwards so nothing is hidden.
+  const labelFor = (key: string) => {
+    const spec = fields.find((f) => f.name === key);
+    return spec ? t(spec.label) : key;
+  };
+  const orderedKeys = (r: Row) => {
+    const known = fields.map((f) => f.name).filter((k) => r[k] !== undefined && r[k] !== null && r[k] !== '');
+    const extra = Object.keys(r).filter(
+      (k) => !fields.some((f) => f.name === k) && r[k] !== undefined && r[k] !== null && r[k] !== '',
+    );
+    return [...known, ...extra];
+  };
+  const valueText = (v: unknown) => (typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+  return (
+    <ul className="divide-y text-sm">
+      {items.map((r, i) => {
+        const summary = render(r)
+          .filter((x) => x !== undefined && x !== null && x !== '')
+          .map(String)
+          .join(' · ');
+        return (
+          <li key={i} className="py-2">
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded px-1 py-1 hover:bg-slate-50">
+                <span className="min-w-0 break-words">{summary || t('noEntries')}</span>
+                <span className="shrink-0 text-xs text-brand-700 group-open:hidden">{t('showDetails')}</span>
+                <span className="hidden shrink-0 text-xs text-brand-700 group-open:inline">{t('hideDetails')}</span>
+              </summary>
+
+              <div className="mt-3 space-y-3 rounded border bg-slate-50 p-3">
+                {canEdit && editing === i ? (
+                  <AddEntry
+                    fields={fields}
+                    numeric={numeric}
+                    initial={r}
+                    submitLabel={t('save')}
+                    pending={pending}
+                    onCancel={() => setEditing(null)}
+                    onAdd={(entry) => {
+                      onSave(i, entry);
+                      setEditing(null);
+                    }}
+                  />
+                ) : (
+                  <>
+                    <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                      {orderedKeys(r).map((k) => (
+                        <div key={k} className={typeof r[k] === 'string' && String(r[k]).length > 80 ? 'sm:col-span-2' : ''}>
+                          <dt className="text-xs text-slate-500">{labelFor(k)}</dt>
+                          <dd className="whitespace-pre-wrap break-words text-slate-900">{valueText(r[k])}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setEditing(i)}
+                        className="rounded border px-3 py-1 text-sm text-brand-700 hover:bg-white"
+                      >
+                        {t('edit')}
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </details>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Maps an API error to a translation key, so the user sees a sentence instead of a code. */
+function saveErrorKey(err: unknown): string {
+  const code = err instanceof ApiError ? err.code : '';
+  return ['validation_failed', 'entries_cannot_be_removed'].includes(code) ? code : 'saveFailed';
+}
+
+/** Patient demographics (name, gender, date of birth, contact). Saved through the same PATCH route. */
+function DemographicsForm({
+  initial,
+  disabled,
+  pending,
+  onSave,
+}: {
+  initial: { name: string; gender: string; dateOfBirth: string; contactNumber: string };
+  disabled: boolean;
+  pending: boolean;
+  onSave: (v: Row) => void;
+}) {
+  const { t } = useTranslation();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({ defaultValues: initial });
+  const input = 'mt-1 w-full rounded border px-2 py-1.5 disabled:bg-slate-50';
+  return (
+    <form
+      className="grid gap-3 sm:grid-cols-2"
+      onSubmit={handleSubmit((v) =>
+        // Send trimmed values; the server requires a date of birth and a contact number.
+        onSave({
+          name: v.name.trim(),
+          gender: v.gender,
+          dateOfBirth: v.dateOfBirth,
+          contactNumber: v.contactNumber.trim(),
+        }),
+      )}
+    >
+      <div>
+        <label className="block text-sm" htmlFor="pd-name">{t('name')}</label>
+        <input id="pd-name" disabled={disabled} {...register('name', { required: true })} className={input} />
+      </div>
+      <div>
+        <label className="block text-sm" htmlFor="pd-gender">{t('gender')}</label>
+        <select id="pd-gender" disabled={disabled} {...register('gender')} className={input}>
+          {['male', 'female', 'other', 'unknown'].map((g) => (
+            <option key={g} value={g}>{t(`gender_${g}`)}</option>
+          ))}
+        </select>
+      </div>
+      <div>
+        <label className="block text-sm" htmlFor="pd-dob">{t('dateOfBirth')}</label>
+        <input
+          id="pd-dob"
+          type="date"
+          disabled={disabled}
+          {...register('dateOfBirth', { required: true, pattern: /^\d{4}-\d{2}-\d{2}$/ })}
+          className={input}
+        />
+        {errors.dateOfBirth && <p className="mt-1 text-xs text-red-600">{t('requiredField')}</p>}
+      </div>
+      <div>
+        <label className="block text-sm" htmlFor="pd-contact">{t('contactNumber')}</label>
+        <input
+          id="pd-contact"
+          type="tel"
+          dir="ltr"
+          disabled={disabled}
+          {...register('contactNumber', { required: true, validate: (v) => v.trim().length > 0 })}
+          className={input}
+        />
+        {errors.contactNumber && <p className="mt-1 text-xs text-red-600">{t('requiredField')}</p>}
+      </div>
+      {!disabled && (
+        <div className="sm:col-span-2">
+          <button disabled={pending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
+            {t('save')}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 function Items({ items, render, empty }: { items: Row[]; render: (r: Row) => unknown[]; empty: string }) {
   if (items.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
   return (
@@ -459,14 +672,29 @@ function AddEntry({
   onAdd,
   pending,
   numeric = [],
+  initial,
+  submitLabel,
+  onCancel,
 }: {
   fields: FieldSpec[];
   onAdd: (entry: Row) => void;
   pending: boolean;
   numeric?: string[];
+  /** Edit mode: pre-fill from an existing entry. The form is kept open after submit. */
+  initial?: Row;
+  submitLabel?: string;
+  onCancel?: () => void;
 }) {
   const { t } = useTranslation();
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<Record<string, string>>();
+  const defaults = Object.fromEntries(
+    fields.map((f) => {
+      const raw = initial?.[f.name];
+      // Date inputs need YYYY-MM-DD; stored dates may be full ISO timestamps.
+      const text = raw === undefined || raw === null ? '' : String(raw);
+      return [f.name, f.type === 'date' ? text.slice(0, 10) : text];
+    }),
+  );
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<Record<string, string>>({ defaultValues: defaults });
   return (
     <form
       className="grid gap-3 rounded border bg-slate-50 p-3 sm:grid-cols-2"
@@ -477,7 +705,7 @@ function AddEntry({
           entry[k] = numeric.includes(k) ? Number(x) : x;
         }
         onAdd(entry);
-        reset();
+        if (!initial) reset();
       })}
     >
       {fields.map((f) => (
@@ -513,9 +741,16 @@ function AddEntry({
         </div>
       ))}
       <div className="sm:col-span-2">
-        <button disabled={pending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
-          {t('add')}
-        </button>
+        <div className="flex gap-2">
+          <button disabled={pending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
+            {submitLabel ?? t('add')}
+          </button>
+          {onCancel && (
+            <button type="button" onClick={onCancel} className="rounded border px-4 py-2 text-sm">
+              {t('cancel')}
+            </button>
+          )}
+        </div>
       </div>
     </form>
   );

@@ -81,6 +81,15 @@ export default function Home() {
       </Reveal>
 
       <Reveal>
+        <ContactForm
+          id="request-access"
+          lockedTopic="access"
+          title={t('requestAccessTitle')}
+          intro={t('requestAccessIntro')}
+        />
+      </Reveal>
+
+      <Reveal>
         <ContactForm />
       </Reveal>
 

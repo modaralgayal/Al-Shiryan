@@ -4,6 +4,7 @@ import { config } from '../../core/config';
 import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../auth/rbac';
 import { audit } from '../../services/auditLog';
+import { logger } from '../../core/logger';
 
 export const ebmgRouter = Router();
 
@@ -41,11 +42,16 @@ ebmgRouter.post('/sso', asyncRoute(async (req, res) => {
       }),
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
-    if (!tokenRes.ok) throw new Error(`token endpoint returned ${tokenRes.status}`);
+    if (!tokenRes.ok) {
+      // Status only: the body can contain credentials or tokens.
+      logger.warn('ebmg token request refused', { status: tokenRes.status });
+      throw new Error('token_refused');
+    }
     const data = (await tokenRes.json()) as { sso_token?: unknown };
     if (typeof data.sso_token === 'string' && data.sso_token) ssoToken = data.sso_token;
-  } catch {
-    // Deliberately not logging the upstream body: it contains the token.
+  } catch (err) {
+    if (!(err instanceof Error && err.message === 'token_refused'))
+      logger.warn('ebmg token request failed', { error: (err as Error).message });
     await audit(user.id, 'ebmg_sso_failed', 'ebmg');
     return res.status(502).json({ error: 'ebmg_unavailable' });
   }
