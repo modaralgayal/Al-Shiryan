@@ -5,12 +5,20 @@ import { PARTNERS } from '../lib/partners';
 import { ContactForm } from '../../features/portal/components/ContactForm';
 import { ContactDetails } from '../../features/portal/components/AboutBands';
 
-/** Site-wide footer: identity, partners, contact summary, privacy link. Light background so partner logos stay visible. */
+/**
+ * Site-wide footer. Order: contact details and the contact form first, then the identity,
+ * partners and privacy row, then the copyright line. Light background so partner logos stay visible.
+ */
 export function SiteFooter() {
   const { t } = useTranslation();
   return (
     <footer className="border-t bg-white">
-      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-3">
+      <div className="mx-auto max-w-6xl space-y-10 px-4 py-12 sm:px-6">
+        <ContactDetails compact />
+        <ContactForm embedded />
+      </div>
+
+      <div className="mx-auto grid max-w-6xl gap-10 border-t px-4 py-12 sm:px-6 md:grid-cols-3">
         <div>
           <Link to="/" className="inline-flex items-center gap-2 text-lg font-bold">
             <img src="/brand/aorta-logo.png" alt="" className="h-10 w-10 rounded-full bg-white object-contain" />
@@ -41,10 +49,7 @@ export function SiteFooter() {
           </Link>
         </div>
       </div>
-      <div className="mx-auto max-w-6xl space-y-10 border-t px-4 py-12 sm:px-6">
-        <ContactDetails compact />
-        <ContactForm embedded />
-      </div>
+
       <p className="border-t px-4 py-4 text-center text-xs text-slate-500">{t('footerCopyright')}</p>
     </footer>
   );
