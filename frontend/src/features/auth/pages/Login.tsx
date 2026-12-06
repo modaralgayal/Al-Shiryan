@@ -5,6 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { PasswordInput } from '../../../shared/components/PasswordInput';
+import { RequestAccessForm } from '../components/RequestAccessForm';
 
 const schema = z.object({
   email: z.string().email(),
@@ -35,24 +36,31 @@ export default function Login() {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="mx-auto mt-10 max-w-sm space-y-4">
-      <h1 className="text-xl font-semibold">{t('login')}</h1>
-      <div>
-        <label className="block text-sm">{t('email')}</label>
-        <input {...register('email')} className="mt-1 w-full rounded border px-3 py-2" />
-        {errors.email && <p className="text-sm text-red-600">{errors.email.message}</p>}
+    <div className="px-4 pb-16">
+      <form onSubmit={handleSubmit(onSubmit)} className="mx-auto mt-10 max-w-sm space-y-4">
+        <h1 className="text-xl font-semibold">{t('login')}</h1>
+        <div>
+          <label className="block text-sm">{t('email')}</label>
+          <input {...register('email')} className="mt-1 w-full rounded border px-3 py-2" />
+          {errors.email && <p className="text-sm text-red-600">{errors.email.message}</p>}
+        </div>
+        <PasswordInput
+          label={t('password')}
+          registration={register('password')}
+          error={errors.password?.message}
+        />
+        <button
+          disabled={isSubmitting}
+          className="w-full rounded bg-brand-700 px-3 py-2 text-white disabled:opacity-50"
+        >
+          {t('login')}
+        </button>
+      </form>
+
+      {/* No account yet? Doctors and pharmacists request an invite link here. */}
+      <div className="mx-auto mt-14 max-w-2xl border-t border-slate-200 pt-10">
+        <RequestAccessForm />
       </div>
-      <PasswordInput
-        label={t('password')}
-        registration={register('password')}
-        error={errors.password?.message}
-      />
-      <button
-        disabled={isSubmitting}
-        className="w-full rounded bg-brand-700 px-3 py-2 text-white disabled:opacity-50"
-      >
-        {t('login')}
-      </button>
-    </form>
+    </div>
   );
 }

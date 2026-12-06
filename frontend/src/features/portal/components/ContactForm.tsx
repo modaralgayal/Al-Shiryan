@@ -9,55 +9,24 @@ type Status = 'idle' | 'sent' | 'error' | 'limited';
 
 const inputClass = 'w-full rounded border px-3 py-2';
 
-/**
- * Contact and access-request form. Validated with the shared schema; posts to /api/contact.
- * - Default: "Contact us", with a topic choice that can also request an invite link.
- * - `lockedTopic="access"`: "Request access" only (role and professional ID are required).
- */
-export function ContactForm({
-  id = 'contact',
-  title,
-  intro,
-  lockedTopic,
-  sectionClassName = 'rounded-3xl bg-slate-100 px-6 py-12 sm:px-10',
-}: {
-  id?: string;
-  title?: string;
-  intro?: string;
-  lockedTopic?: 'access';
-  sectionClassName?: string;
-}) {
+const EMPTY: ContactMessage = { name: '', company: '', email: '', phone: '', message: '' };
+
+/** "Contact us" on the home page. Validated with the shared schema; posts to /api/contact. */
+export function ContactForm() {
   const { t } = useTranslation();
   const [status, setStatus] = useState<Status>('idle');
   const {
     register,
     handleSubmit,
     reset,
-    watch,
     formState: { errors, isSubmitting },
-  } = useForm<ContactMessage>({
-    resolver: zodResolver(contactMessageSchema),
-    defaultValues: {
-      name: '',
-      company: '',
-      email: '',
-      phone: '',
-      message: '',
-      topic: lockedTopic ?? 'general',
-      role: undefined,
-      professionalId: '',
-    },
-  });
-
-  const topic = lockedTopic ?? watch('topic');
-  const isAccess = topic === 'access';
-  const pid = (suffix: string) => `${id}-${suffix}`;
+  } = useForm<ContactMessage>({ resolver: zodResolver(contactMessageSchema), defaultValues: EMPTY });
 
   const onSubmit = async (values: ContactMessage) => {
     setStatus('idle');
     try {
-      await api.post('/api/contact', { ...values, topic: lockedTopic ?? values.topic });
-      reset({ ...values, name: '', company: '', email: '', phone: '', message: '', professionalId: '', role: undefined, topic: lockedTopic ?? 'general' });
+      await api.post('/api/contact', values);
+      reset(EMPTY);
       setStatus('sent');
     } catch (e) {
       setStatus((e as Error).message === 'rate_limited' ? 'limited' : 'error');
@@ -68,40 +37,26 @@ export function ContactForm({
   const errorText = (key?: string) => (key ? t(key) : undefined);
 
   return (
-    <section aria-labelledby={pid('title')} className={sectionClassName}>
+    <section aria-labelledby="contact-title" className="rounded-3xl bg-slate-100 px-6 py-12 sm:px-10">
       <div className="grid gap-10 lg:grid-cols-5">
         <div className="lg:col-span-2">
-          <h2 id={pid('title')} className="text-2xl font-bold text-slate-900">
-            {title ?? t('contactTitle')}
+          <h2 id="contact-title" className="text-2xl font-bold text-slate-900">
+            {t('contactTitle')}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            {intro ?? t('contactIntro')}{' '}
-            {!intro && (
-              <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr" className="text-brand-700 underline">
-                {CONTACT_EMAIL}
-              </a>
-            )}
+            {t('contactIntro')}{' '}
+            <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr" className="text-brand-700 underline">
+              {CONTACT_EMAIL}
+            </a>
           </p>
         </div>
 
         <form noValidate onSubmit={handleSubmit(onSubmit)} className="grid gap-4 sm:grid-cols-2 lg:col-span-3">
-          {!lockedTopic && (
-            <div className="sm:col-span-2">
-              <label htmlFor={pid('topic')} className="mb-1 block text-sm font-medium">
-                {t('contactTopic')}
-              </label>
-              <select id={pid('topic')} className={inputClass} {...register('topic')}>
-                <option value="general">{t('topicGeneral')}</option>
-                <option value="access">{t('topicAccess')}</option>
-              </select>
-            </div>
-          )}
-
           <div>
-            <label htmlFor={pid('name')} className="mb-1 block text-sm font-medium">
+            <label htmlFor="contact-name" className="mb-1 block text-sm font-medium">
               {t('contactName')}
             </label>
-            <input id={pid('name')} className={inputClass} autoComplete="name" {...register('name')} />
+            <input id="contact-name" className={inputClass} autoComplete="name" {...register('name')} />
             {errors.name && (
               <p role="alert" className="mt-1 text-sm text-red-600">
                 {errorText(errors.name.message)}
@@ -110,17 +65,17 @@ export function ContactForm({
           </div>
 
           <div>
-            <label htmlFor={pid('company')} className="mb-1 block text-sm font-medium">
+            <label htmlFor="contact-company" className="mb-1 block text-sm font-medium">
               {t('contactCompany')}
             </label>
-            <input id={pid('company')} className={inputClass} autoComplete="organization" {...register('company')} />
+            <input id="contact-company" className={inputClass} autoComplete="organization" {...register('company')} />
           </div>
 
           <div>
-            <label htmlFor={pid('email')} className="mb-1 block text-sm font-medium">
+            <label htmlFor="contact-email" className="mb-1 block text-sm font-medium">
               {t('contactEmail')}
             </label>
-            <input id={pid('email')} type="email" dir="ltr" className={inputClass} autoComplete="email" {...register('email')} />
+            <input id="contact-email" type="email" dir="ltr" className={inputClass} autoComplete="email" {...register('email')} />
             {errors.email && (
               <p role="alert" className="mt-1 text-sm text-red-600">
                 {errorText(errors.email.message)}
@@ -129,10 +84,10 @@ export function ContactForm({
           </div>
 
           <div>
-            <label htmlFor={pid('phone')} className="mb-1 block text-sm font-medium">
+            <label htmlFor="contact-phone" className="mb-1 block text-sm font-medium">
               {t('contactPhone')}
             </label>
-            <input id={pid('phone')} type="tel" dir="ltr" className={inputClass} autoComplete="tel" {...register('phone')} />
+            <input id="contact-phone" type="tel" dir="ltr" className={inputClass} autoComplete="tel" {...register('phone')} />
             {errors.phone && (
               <p role="alert" className="mt-1 text-sm text-red-600">
                 {errorText(errors.phone.message)}
@@ -140,43 +95,11 @@ export function ContactForm({
             )}
           </div>
 
-          {isAccess && (
-            <>
-              <div>
-                <label htmlFor={pid('role')} className="mb-1 block text-sm font-medium">
-                  {t('contactRole')}
-                </label>
-                <select id={pid('role')} className={inputClass} {...register('role')}>
-                  <option value="">—</option>
-                  <option value="doctor">{t('roleDoctor')}</option>
-                  <option value="pharmacist">{t('rolePharmacist')}</option>
-                </select>
-                {errors.role && (
-                  <p role="alert" className="mt-1 text-sm text-red-600">
-                    {errorText(errors.role.message)}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor={pid('pid')} className="mb-1 block text-sm font-medium">
-                  {t('contactProfessionalId')}
-                </label>
-                <input id={pid('pid')} dir="ltr" className={inputClass} {...register('professionalId')} />
-                {errors.professionalId && (
-                  <p role="alert" className="mt-1 text-sm text-red-600">
-                    {errorText(errors.professionalId.message)}
-                  </p>
-                )}
-              </div>
-            </>
-          )}
-
           <div className="sm:col-span-2">
-            <label htmlFor={pid('message')} className="mb-1 block text-sm font-medium">
+            <label htmlFor="contact-message" className="mb-1 block text-sm font-medium">
               {t('contactMessage')}
             </label>
-            <textarea id={pid('message')} rows={5} className={inputClass} {...register('message')} />
+            <textarea id="contact-message" rows={5} className={inputClass} {...register('message')} />
             {errors.message && (
               <p role="alert" className="mt-1 text-sm text-red-600">
                 {errorText(errors.message.message)}
@@ -190,11 +113,11 @@ export function ContactForm({
               disabled={isSubmitting}
               className="rounded bg-brand-600 px-5 py-2 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
             >
-              {isSubmitting ? t('contactSending') : isAccess ? t('requestAccessSend') : t('contactSend')}
+              {isSubmitting ? t('contactSending') : t('contactSend')}
             </button>
             {status === 'sent' && (
               <p role="status" className="text-sm text-green-700">
-                {isAccess ? t('contactAccessSent') : t('contactSent')}
+                {t('contactSent')}
               </p>
             )}
             {status === 'limited' && (
