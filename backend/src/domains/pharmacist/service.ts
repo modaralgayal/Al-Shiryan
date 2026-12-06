@@ -1,8 +1,8 @@
 import { db } from '../../db/client';
-import { prescriptions, prescriptionItems, pharmacistDispenses, users } from '../../db/schema';
+import { prescriptions, prescriptionItems, pharmacistDispenses } from '../../db/schema';
 import { eq, and } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
-import type { PrescriptionStatus } from '@aorta-iq/shared';
+import type { DispenseInput, PrescriptionStatus } from '@aorta-iq/shared';
 
 /** Pure: derive prescription status from per-item statuses. */
 export function computePrescriptionStatus(items: { status: string }[]): PrescriptionStatus {
@@ -17,24 +17,21 @@ export function computePrescriptionStatus(items: { status: string }[]): Prescrip
  * Pharmacist marks items as given. Runs inside a single transaction so the
  * prescription status is always consistent with its items: prescription stays
  * `active`/`partial` until ALL items are `given`, then flips to `completed`.
- * `pharmacistId` is the authenticated pharmacist (never trusted from the body).
+ * `pharmacistId` is the authenticated account (recorded as the actor in the audit log).
+ * The dispensing signature (pharmacist name, professional ID, pharmacy) is entered for each
+ * dispense because one pharmacy can have several pharmacists working.
  */
-export async function dispense(pharmacistId: string, prescriptionId: string, itemIds: string[]) {
+export async function dispense(
+  pharmacistId: string,
+  prescriptionId: string,
+  itemIds: string[],
+  signature: DispenseInput,
+) {
   // The same line listed twice would be dispensed twice.
   if (new Set(itemIds).size !== itemIds.length) {
     throw Object.assign(new Error('duplicate_item'), { statusCode: 400 });
   }
   return db.transaction(async (tx) => {
-    // Re-derive the pharmacist's professional ID from the authenticated user so the
-    // dispense record always carries the dispenser's "signature" (never trusted from
-    // the client body).
-    // Electronic signature on dispensing = pharmacist name + pharmacist ID (both from the
-    // authenticated user, never from the body).
-    const pharmRows = await tx
-      .select({ name: users.fullName, licenseId: users.pharmacistId })
-      .from(users)
-      .where(eq(users.id, pharmacistId));
-    const pharm = pharmRows[0];
     const items = await tx
       .select()
       .from(prescriptionItems)
@@ -65,8 +62,9 @@ export async function dispense(pharmacistId: string, prescriptionId: string, ite
       await tx.insert(pharmacistDispenses).values({
         prescriptionItemId: itemId,
         pharmacistId,
-        pharmacistName: pharm?.name ?? null,
-        pharmacistLicenseId: pharm?.licenseId ?? null,
+        pharmacistName: signature.pharmacistName,
+        pharmacistLicenseId: signature.pharmacistLicenseId,
+        pharmacyName: signature.pharmacyName,
         quantityGiven: 1,
       });
     }
@@ -76,7 +74,11 @@ export async function dispense(pharmacistId: string, prescriptionId: string, ite
       .where(eq(prescriptionItems.prescriptionId, prescriptionId));
     const status = computePrescriptionStatus(updated);
     await tx.update(prescriptions).set({ status }).where(eq(prescriptions.id, prescriptionId));
-    await audit(pharmacistId, 'prescription_dispensed', 'prescriptions', prescriptionId, { itemIds });
+    await audit(pharmacistId, 'prescription_dispensed', 'prescriptions', prescriptionId, {
+      itemIds,
+      pharmacistName: signature.pharmacistName,
+      pharmacyName: signature.pharmacyName,
+    });
     return { status };
   });
 }

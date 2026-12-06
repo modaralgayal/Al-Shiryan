@@ -178,6 +178,8 @@ export const pharmacistDispenses = pgTable('pharmacist_dispenses', {
   // server-side from the authenticated user).
   pharmacistName: text('pharmacist_name'),
   pharmacistLicenseId: text('pharmacist_license_id'),
+  // Pharmacy or hospital where the dispense happened (entered by the pharmacist).
+  pharmacyName: text('pharmacy_name'),
   quantityGiven: integer('quantity_given').notNull(),
   ts: timestamp('ts', { withTimezone: true }).notNull().defaultNow(),
   ...lifecycle,
@@ -281,5 +283,18 @@ export const qrPrescriptionTokens = pgTable('qr_prescription_tokens', {
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   attempts: integer('attempts').notNull().default(0),
   maxAttempts: integer('max_attempts').notNull().default(5),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Share links for printed prescriptions. Only the hash of the token is stored. */
+export const rxShareTokens = pgTable('rx_share_tokens', {
+  tokenHash: text('token_hash').primaryKey(),
+  prescriptionId: uuid('prescription_id')
+    .notNull()
+    .references(() => prescriptions.id, { onDelete: 'restrict' }),
+  createdBy: uuid('created_by')
+    .notNull()
+    .references(() => users.id, { onDelete: 'restrict' }),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 });

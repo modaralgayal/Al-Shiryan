@@ -12,6 +12,7 @@ import { filesRouter } from '../domains/files';
 import { libraryRouter } from '../domains/library';
 import { contactRouter } from '../domains/contact';
 import { qrRouter } from '../domains/qr';
+import { rxShareRouter } from '../domains/rxshare';
 import { guidelinesRouter } from '../domains/guidelines';
 import { ebmgRouter } from '../domains/ebmg';
 import { videosRouter } from '../domains/videos/route';
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/library', libraryRouter);
   app.use('/api/contact', contactRouter);
   app.use('/api/qr', qrRouter);
+  app.use('/api/rx', rxShareRouter);
   app.use('/api/guidelines', guidelinesRouter);
   app.use('/api/ebmg', ebmgRouter);
   app.use('/api/videos', videosRouter);

@@ -5,6 +5,7 @@ import { eq, ilike, or, and, isNull, desc } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
 import {
   ageFromDateOfBirth,
+  ENCOUNTER_EDIT_WINDOW_MS,
   ehrSectionsSchema,
   type PatientCreate,
   type PatientUpdate,
@@ -139,6 +140,43 @@ export async function getPatientRow(id: string): Promise<PatientRow | undefined>
 /** Clinical entry lists. Doctors may edit these but never remove entries (visits, prescriptions, etc.). */
 const APPEND_ONLY_SECTIONS = ['encounters', 'allergies', 'currentMedications', 'labTests', 'radiology', 'documents'] as const;
 
+/** Stable JSON (sorted keys) so two entries can be compared regardless of key order. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, v) => {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      return Object.keys(v as Record<string, unknown>)
+        .sort()
+        .reduce<Record<string, unknown>>((o, k) => ((o[k] = (v as Record<string, unknown>)[k]), o), {});
+    }
+    return v;
+  });
+}
+
+/** Server-owned timestamps are ignored when deciding whether an entry was changed. */
+function withoutServerFields(entry: Record<string, unknown>): Record<string, unknown> {
+  const { recordedAt: _recordedAt, ...rest } = entry;
+  return rest;
+}
+
+/** A visit may be corrected only within the edit window after it was first saved. */
+function editWindowOpen(recordedAt: string | undefined, now: Date): boolean {
+  if (!recordedAt) return false; // saved before timestamps existed: treated as closed
+  const saved = Date.parse(recordedAt);
+  return !Number.isNaN(saved) && now.getTime() - saved < ENCOUNTER_EDIT_WINDOW_MS;
+}
+
+/** New or changed entries must name the hospital / clinic / pharmacy they came from. */
+function requireFacility(section: string, incoming: Record<string, unknown>[], prior: Record<string, unknown>[]) {
+  incoming.forEach((entry, i) => {
+    const old = prior[i];
+    const changed = !old || canonical(withoutServerFields(entry)) !== canonical(withoutServerFields(old));
+    const facility = typeof entry.facilityName === 'string' ? entry.facilityName.trim() : '';
+    if (changed && facility.length === 0) {
+      throw Object.assign(new Error(`${section}_facility_required`), { statusCode: 400 });
+    }
+  });
+}
+
 export async function updatePatient(id: string, input: PatientUpdate, actorId: string): Promise<Patient | null> {
   const existing = await getPatientRow(id);
   if (!existing) return null;
@@ -147,10 +185,37 @@ export async function updatePatient(id: string, input: PatientUpdate, actorId: s
     const incoming = input[k];
     if (Array.isArray(incoming) && incoming.length < before[k].length) conflict('entries_cannot_be_removed');
   }
-  const sections = ehrSectionsSchema.parse({
-    ...before,
-    ...extractSections(input),
-  });
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const merged: Record<string, unknown> = { ...before, ...extractSections(input) };
+
+  // Visits: a new visit is stamped now. An existing visit keeps its original stamp (the client's
+  // value is ignored) and can only change while its 24-hour window is open.
+  if (Array.isArray(input.encounters)) {
+    const prior = before.encounters as unknown as Record<string, unknown>[];
+    requireFacility('encounter', input.encounters as unknown as Record<string, unknown>[], prior);
+    merged.encounters = input.encounters.map((entry, i) => {
+      const old = before.encounters[i];
+      if (!old) return { ...withoutServerFields(entry as Record<string, unknown>), recordedAt: nowIso };
+      const changed = canonical(withoutServerFields(entry as Record<string, unknown>)) !== canonical(withoutServerFields(old as unknown as Record<string, unknown>));
+      if (changed && !editWindowOpen(old.recordedAt, now)) conflict('edit_window_closed');
+      return { ...withoutServerFields(entry as Record<string, unknown>), recordedAt: old.recordedAt };
+    });
+  }
+  if (Array.isArray(input.labTests)) {
+    requireFacility('lab', input.labTests as unknown as Record<string, unknown>[], before.labTests as unknown as Record<string, unknown>[]);
+  }
+  if (Array.isArray(input.radiology)) {
+    requireFacility('radiology', input.radiology as unknown as Record<string, unknown>[], before.radiology as unknown as Record<string, unknown>[]);
+  }
+
+  // Medical history is one card: stamp the save time whenever the card is saved.
+  if (input.medicalHistory !== undefined) {
+    merged.medicalHistory = { ...input.medicalHistory, savedAt: nowIso };
+  }
+
+  const sections = ehrSectionsSchema.parse(merged);
   const [row] = await db
     .update(patients)
     .set({

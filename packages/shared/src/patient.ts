@@ -42,7 +42,12 @@ const medicalHistorySchema = z.object({
   chronicDiseases: z.string().max(2000).optional(),
   previousDiseases: z.string().max(2000).optional(),
   surgeries: z.string().max(2000).optional(),
+  // Set by the server each time the card is saved (never trusted from the client).
+  savedAt: z.string().optional(),
 });
+
+/** A visit can be corrected for this long after it was first saved. Enforced by the server. */
+export const ENCOUNTER_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // 3. Medical Encounters — visit date, symptoms, vital signs, diagnosis,
@@ -58,6 +63,11 @@ const vitalSignsSchema = z.object({
 });
 
 const encounterSchema = z.object({
+  // Hospital / clinic / pharmacy where the visit happened. Required on save (server and form);
+  // optional in storage so entries saved before this field existed still load.
+  facilityName: z.string().trim().max(160).optional(),
+  // Set by the server when the visit is first saved. Starts the 24-hour edit window.
+  recordedAt: z.string().optional(),
   visitDate: isoDateSchema,
   symptoms: z.string().max(2000).optional(),
   vitalSigns: vitalSignsSchema.optional(),
@@ -95,6 +105,7 @@ const currentMedicationSchema = z.object({
 //    Files live in Cloudflare R2 (referenced by key). Structured fields are kept.
 // ---------------------------------------------------------------------------
 const labTestSchema = z.object({
+  facilityName: z.string().trim().max(160).optional(),
   testName: z.string().trim().min(1).max(200),
   result: z.string().max(500).optional(),
   value: z.number().optional(),
@@ -104,6 +115,7 @@ const labTestSchema = z.object({
 });
 
 const radiologySchema = z.object({
+  facilityName: z.string().trim().max(160).optional(),
   modality: z.enum(['xray', 'ct', 'mri', 'ultrasound', 'other']),
   bodyPart: z.string().max(200).optional(),
   report: z.string().max(5000).optional(),

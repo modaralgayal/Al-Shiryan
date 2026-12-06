@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
@@ -72,6 +72,18 @@ const ageText = (dob: string | null | undefined) => {
   return age == null ? '' : String(age);
 };
 
+/** Estimated date of birth for an age typed by hand: same day and month, `age` years ago. */
+function estimateDob(ageValue: string): string {
+  const n = Number(ageValue);
+  if (ageValue.trim() === '' || !Number.isInteger(n) || n < 0 || n > 150) return '';
+  const now = new Date();
+  const pad = (x: number) => String(x).padStart(2, '0');
+  const year = now.getFullYear() - n;
+  const month = now.getMonth();
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return `${year}-${pad(month + 1)}-${pad(Math.min(now.getDate(), lastDay))}`;
+}
+
 /** Today's date as YYYY-MM-DD in the doctor's local time. The prescription date is never chosen by hand. */
 function todayIso(): string {
   const d = new Date();
@@ -84,12 +96,14 @@ const inputCls =
 
 function Field({
   label,
+  required,
   error,
   errorText,
   className = '',
   children,
 }: {
   label: string;
+  required?: boolean;
   error?: boolean;
   errorText?: string;
   className?: string;
@@ -97,7 +111,10 @@ function Field({
 }) {
   return (
     <div className={className}>
-      <label className="block text-sm font-medium text-slate-700">{label}</label>
+      <label className="block text-sm font-medium text-slate-700">
+        {label}
+        {required && ' *'}
+      </label>
       {children}
       {error && <p className="mt-1 text-xs text-red-600">{errorText}</p>}
     </div>
@@ -116,6 +133,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function PrescriptionWriter() {
   const { t } = useTranslation();
   const { user } = useAuth();
+  const qc = useQueryClient();
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const patientParam = params.get('patient');
@@ -216,6 +234,13 @@ export default function PrescriptionWriter() {
     );
   }, [source.data, prefilled]);
 
+  // Date of birth changed on a linked record: saved to the patient record (doctor's decision: age
+  // edits overwrite the date of birth with the estimate).
+  const dobSave = useMutation({
+    mutationFn: (dob: string) => api.patch(`/api/patients/${patientId}`, { dateOfBirth: dob }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['patient', patientId] }),
+  });
+
   const create = useMutation({
     mutationFn: (body: unknown) => {
       if (isRevise && reviseParam) {
@@ -234,6 +259,17 @@ export default function PrescriptionWriter() {
     setItems((prev) => prev.map((it, idx) => (idx === i ? { ...it, ...patch } : it)));
 
   const updatePatient = (patch: Partial<PatientFields>) => setPatient((prev) => ({ ...prev, ...patch }));
+
+  // Age and date of birth stay in step: typing an age stores an estimated date of birth,
+  // and entering a date of birth recalculates the age.
+  const setAge = (value: string) =>
+    setPatient((prev) => ({ ...prev, patientAge: value, patientDateOfBirth: estimateDob(value) }));
+  const setDob = (value: string) =>
+    setPatient((prev) => ({ ...prev, patientDateOfBirth: value, patientAge: value ? ageText(value) : prev.patientAge }));
+  const saveDobToRecord = () => {
+    const dob = patient.patientDateOfBirth;
+    if (linked && dob && dob !== record?.dateOfBirth) dobSave.mutate(dob);
+  };
 
   const unlinkPatient = () => {
     setPatientId('');
@@ -264,13 +300,13 @@ export default function PrescriptionWriter() {
           patientName: strOrUndef(patient.patientName),
           patientDateOfBirth: strOrUndef(patient.patientDateOfBirth),
           patientContactNumber: strOrUndef(patient.patientContactNumber),
-          // Age follows the date of birth whenever one is entered; typed age only applies without it.
-          patientAge: numOrUndef(patient.patientDateOfBirth ? ageText(patient.patientDateOfBirth) : patient.patientAge),
+          patientAge: numOrUndef(patient.patientAge),
           patientGender: (GENDERS as readonly string[]).includes(patient.patientGender) ? patient.patientGender : undefined,
           patientWeightKg: numOrUndef(patient.patientWeightKg),
         });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'validation_failed');
+      // Field-level markers already show what is missing; this line says so once at the top.
+      setError(t('rxForm.fillRequired'));
       return;
     }
     create.mutate(parsed.data);
@@ -280,7 +316,6 @@ export default function PrescriptionWriter() {
   const miss = (v: unknown) => attempted && isEmpty(v);
   const medicinesMissing = attempted && !items.some((it) => it.drug);
   const req = t('rxForm.required');
-  const ageShown = patient.patientDateOfBirth ? ageText(patient.patientDateOfBirth) : patient.patientAge;
 
   return (
     <div className="w-full rounded-2xl border bg-white p-6 shadow-sm sm:p-8">
@@ -297,15 +332,15 @@ export default function PrescriptionWriter() {
           <input type="date" value={rxDate} readOnly className={inputCls} />
         </Field>
 
-        <Field label={t('rxForm.doctorName')} error={miss(user?.fullName)} errorText={req}>
+        <Field label={t('rxForm.doctorName')} required error={miss(user?.fullName)} errorText={req}>
           <input value={user?.fullName ?? ''} readOnly className={inputCls} />
         </Field>
 
-        <Field label={t('hospitalName')} error={miss(hospitalName.trim())} errorText={req}>
+        <Field label={t('hospitalName')} required error={miss(hospitalName.trim())} errorText={req}>
           <input value={hospitalName} onChange={(e) => setHospitalName(e.target.value)} className={inputCls} />
         </Field>
 
-        <Field label={t('rxForm.doctorContact')} errorText={req}>
+        <Field label={t('rxForm.doctorContact')} required error={miss(doctorContactNumber.trim())} errorText={req}>
           <input
             value={doctorContactNumber}
             onChange={(e) => setDoctorContactNumber(e.target.value)}
@@ -315,7 +350,7 @@ export default function PrescriptionWriter() {
       </Section>
 
       <Section title={t('rxForm.sectionPrescription')}>
-        <Field label={t('rxForm.allergies')} errorText={req} className="col-span-full">
+        <Field label={t('rxForm.allergies')} required error={miss(drugAllergies.trim())} errorText={req} className="col-span-full">
           <textarea
             value={drugAllergies}
             onChange={(e) => setDrugAllergies(e.target.value)}
@@ -325,7 +360,7 @@ export default function PrescriptionWriter() {
           />
         </Field>
 
-        <Field label={t('rxForm.medicines')} error={medicinesMissing} errorText={req} className="col-span-full">
+        <Field label={t('rxForm.medicines')} required error={medicinesMissing} errorText={req} className="col-span-full">
           <div className="mt-1 space-y-3 rounded-md border border-slate-300 bg-slate-50 p-3">
             {items.map((it, i) => (
               <div key={i} className="space-y-2 rounded border bg-white p-3">
@@ -367,7 +402,7 @@ export default function PrescriptionWriter() {
       </Section>
 
       <Section title={t('rxForm.sectionDoctor')}>
-        <Field label={t('rxForm.doctorId')} error={miss(user?.doctorId)} errorText={req}>
+        <Field label={t('rxForm.doctorId')} required error={miss(user?.doctorId)} errorText={req}>
           <input value={user?.doctorId ?? ''} readOnly className={inputCls} />
         </Field>
 
@@ -402,7 +437,7 @@ export default function PrescriptionWriter() {
           )}
         </Field>
 
-        <Field label={t('rxForm.patientName')} errorText={req}>
+        <Field label={t('rxForm.patientName')} required error={miss(patient.patientName.trim())} errorText={req}>
           <input
             value={patient.patientName}
             readOnly={linked}
@@ -411,17 +446,17 @@ export default function PrescriptionWriter() {
           />
         </Field>
 
-        <Field label={t('dateOfBirth')} errorText={req}>
+        <Field label={t('dateOfBirth')} required error={miss(patient.patientDateOfBirth)} errorText={req}>
           <input
             type="date"
             value={patient.patientDateOfBirth}
-            readOnly={linked}
-            onChange={(e) => updatePatient({ patientDateOfBirth: e.target.value })}
+            onChange={(e) => setDob(e.target.value)}
+            onBlur={saveDobToRecord}
             className={inputCls}
           />
         </Field>
 
-        <Field label={t('phone')} errorText={req}>
+        <Field label={t('phone')} required error={miss(patient.patientContactNumber.trim())} errorText={req}>
           <input
             value={patient.patientContactNumber}
             readOnly={linked}
@@ -430,19 +465,20 @@ export default function PrescriptionWriter() {
           />
         </Field>
 
-        <Field label={t('rxForm.age')} errorText={req}>
+        <Field label={t('rxForm.age')} required error={miss(patient.patientAge.trim())} errorText={req}>
           <input
             type="number"
             min={0}
             max={150}
-            value={ageShown}
-            readOnly={!!patient.patientDateOfBirth}
-            onChange={(e) => updatePatient({ patientAge: e.target.value })}
+            value={patient.patientAge}
+            onChange={(e) => setAge(e.target.value)}
+            onBlur={saveDobToRecord}
             className={inputCls}
           />
+          <p className="mt-1 text-xs text-slate-500">{t('rxForm.ageHint')}</p>
         </Field>
 
-        <Field label={t('gender')} errorText={req}>
+        <Field label={t('gender')} required error={miss(patient.patientGender)} errorText={req}>
           <select
             value={patient.patientGender}
             disabled={linked}
@@ -457,7 +493,7 @@ export default function PrescriptionWriter() {
           </select>
         </Field>
 
-        <Field label={t('rxForm.weight')} errorText={req}>
+        <Field label={t('rxForm.weight')} required error={miss(patient.patientWeightKg.trim())} errorText={req}>
           <input
             type="number"
             min={0}
@@ -468,6 +504,9 @@ export default function PrescriptionWriter() {
           />
         </Field>
       </Section>
+
+      {linked && dobSave.isSuccess && <p className="mt-4 text-sm text-green-700">{t('rxForm.dobSaved')}</p>}
+      {linked && dobSave.isError && <p className="mt-4 text-sm text-red-600">{t('saveFailed')}</p>}
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <button
@@ -501,7 +540,7 @@ export default function PrescriptionWriter() {
           <button onClick={() => window.print()} className="mb-2 rounded border px-3 py-1 text-sm">
             {t('print')}
           </button>
-          <PrescriptionPrint prescription={created} />
+          <PrescriptionPrint prescription={created} shareQr />
         </div>
       )}
     </div>

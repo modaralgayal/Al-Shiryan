@@ -8,9 +8,6 @@ export interface PharmacistVideo {
   title: { en: string; ar: string };
 }
 
-/** Roles allowed to see the tips. */
-export const PHARMACIST_VIDEO_ROLES = ['pharmacist', 'admin'] as const;
-
 export const pharmacistVideoKey = (id: string) => `videos/${id}.mp4`;
 
 export const PHARMACIST_VIDEOS: readonly PharmacistVideo[] = [

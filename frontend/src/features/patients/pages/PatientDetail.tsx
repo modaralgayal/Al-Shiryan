@@ -5,6 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
+import { ENCOUNTER_EDIT_WINDOW_MS } from '@aorta-iq/shared';
 
 type Row = Record<string, unknown>;
 
@@ -16,7 +17,7 @@ type PatientRecord = {
   dateOfBirth: string;
   contactNumber: string;
   age: number | null;
-  medicalHistory?: { chronicDiseases?: string; previousDiseases?: string; surgeries?: string };
+  medicalHistory?: MedicalHistory;
   encounters?: Row[];
   allergies?: Row[];
   currentMedications?: Row[];
@@ -34,12 +35,15 @@ type Prescription = {
   items: { drugName: string | null; amount: number; status: string }[];
 };
 
+type MedicalHistory = { chronicDiseases?: string; previousDiseases?: string; surgeries?: string; savedAt?: string };
+
 type LabSeries = { key: string; label: string; unit: string | null; points: { date: string; value: number }[] };
 
 const TABS = ['info', 'encounters', 'allergies', 'medications', 'reports', 'labs', 'qr'] as const;
 type Tab = (typeof TABS)[number];
 
 const ENCOUNTER_FIELDS: FieldSpec[] = [
+                { name: 'facilityName', label: 'hospitalName', required: true },
                 { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
                 { name: 'symptoms', label: 'symptoms', multiline: true, wide: true },
                 { name: 'diagnosis', label: 'diagnosis', multiline: true, wide: true },
@@ -64,6 +68,7 @@ const MEDICATION_FIELDS: FieldSpec[] = [
               ];
 
 const LAB_FIELDS: FieldSpec[] = [
+                { name: 'facilityName', label: 'hospitalName', required: true },
                 { name: 'testName', label: 'testName', required: true },
                 { name: 'value', label: 'value', type: 'number' },
                 { name: 'unit', label: 'unit' },
@@ -72,6 +77,7 @@ const LAB_FIELDS: FieldSpec[] = [
               ];
 
 const RADIOLOGY_FIELDS: FieldSpec[] = [
+                { name: 'facilityName', label: 'hospitalName', required: true },
                 { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
                 { name: 'bodyPart', label: 'bodyPart' },
                 { name: 'report', label: 'report', multiline: true, wide: true },
@@ -82,7 +88,6 @@ export default function PatientDetail() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
   const { user } = useAuth();
-  const qc = useQueryClient();
   const canWrite = user?.role === 'doctor';
   const [tab, setTab] = useState<Tab>('info');
 
@@ -92,13 +97,10 @@ export default function PatientDetail() {
       api.get<{ patient: PatientRecord; electronicPrescriptions: Prescription[] }>(`/api/patients/${id}`),
   });
 
-  const patch = useMutation({
-    mutationFn: (body: Row) => api.patch<{ patient: PatientRecord }>(`/api/patients/${id}`, body),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['patient', id] });
-      qc.invalidateQueries({ queryKey: ['labs', id] });
-    },
-  });
+  // Separate mutations: each form's Save and feedback is independent of the others.
+  const patch = useSaveMutation(id); // clinical lists (encounters, allergies, medications, reports)
+  const demoSave = useSaveMutation(id);
+  const mhSave = useSaveMutation(id);
 
   if (detail.isLoading) return <p className="text-sm text-slate-500">{t('loading')}</p>;
   if (detail.isError || !detail.data) return <p className="text-sm text-red-600">{t('notFound')}</p>;
@@ -158,20 +160,16 @@ export default function PatientDetail() {
           <DemographicsForm
             initial={{ name: p.name, gender: p.gender, dateOfBirth: p.dateOfBirth, contactNumber: p.contactNumber }}
             disabled={!canWrite}
-            pending={patch.isPending}
-            onSave={(v) => patch.mutate(v)}
+            save={demoSave}
           />
           <h4 className="mt-6 font-semibold">{t('medicalHistory')}</h4>
-          <MedicalHistoryForm
-            initial={p.medicalHistory ?? {}}
-            disabled={!canWrite}
-            onSave={(v) => patch.mutate({ medicalHistory: v })}
-          />
+          <MedicalHistoryCard initial={p.medicalHistory ?? {}} canEdit={canWrite} save={mhSave} />
         </Panel>
       )}
 
       {tab === 'encounters' && (
         <Panel title={t('ehrTab_encounters')}>
+          <SaveStatus mutation={patch} />
           {canWrite && (
             <AddEntry
               fields={ENCOUNTER_FIELDS}
@@ -179,12 +177,29 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('encounters', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.encounters ?? []} fields={ENCOUNTER_FIELDS} empty={t('noEntries')} render={(e) => [e.visitDate, e.diagnosis, e.symptoms]} pending={patch.isPending} onSave={(i, v) => updateAt('encounters', i, v)} />
+          <EditableItems
+            canEdit={canWrite}
+            items={p.encounters ?? []}
+            fields={ENCOUNTER_FIELDS}
+            empty={t('noEntries')}
+            render={(e) => [e.facilityName, e.visitDate, e.diagnosis, e.symptoms]}
+            isEditable={(e) => withinEditWindow(e.recordedAt)}
+            meta={(e) =>
+              typeof e.recordedAt === 'string'
+                ? `${t('recordedOn')}: ${new Date(e.recordedAt).toLocaleString()} · ${t('editableUntil')}: ${new Date(
+                    Date.parse(e.recordedAt) + ENCOUNTER_EDIT_WINDOW_MS,
+                  ).toLocaleString()}`
+                : t('legacyEntry')
+            }
+            pending={patch.isPending}
+            onSave={(i, v) => updateAt('encounters', i, v)}
+          />
         </Panel>
       )}
 
       {tab === 'allergies' && (
         <Panel title={t('ehrTab_allergies')}>
+          <SaveStatus mutation={patch} />
           {canWrite && (
             <AddEntry
               fields={ALLERGY_FIELDS}
@@ -198,6 +213,7 @@ export default function PatientDetail() {
 
       {tab === 'medications' && (
         <Panel title={t('ehrTab_medications')}>
+          <SaveStatus mutation={patch} />
           {canWrite && (
             <AddEntry
               fields={MEDICATION_FIELDS}
@@ -214,6 +230,7 @@ export default function PatientDetail() {
 
       {tab === 'reports' && (
         <Panel title={t('ehrTab_reports')}>
+          <SaveStatus mutation={patch} />
           <h4 className="font-semibold">{t('labResults')}</h4>
           {canWrite && (
             <AddEntry
@@ -223,7 +240,7 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('labTests', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.testName, l.value ?? l.result, l.unit, l.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
+          <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.facilityName, l.testName, l.value ?? l.result, l.unit, l.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('radiology')}</h4>
           {canWrite && (
@@ -233,7 +250,7 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('radiology', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.modality, r.bodyPart, r.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
+          <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.facilityName, r.modality, r.bodyPart, r.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('documents')}</h4>
           <DocumentsSection
@@ -248,11 +265,6 @@ export default function PatientDetail() {
       {tab === 'labs' && <LabTrendsPanel id={id} />}
       {tab === 'qr' && canWrite && <QrPanel id={id} />}
 
-      {patch.isError && (
-        <p role="alert" className="text-sm text-red-600">
-          {t(saveErrorKey(patch.error))}
-        </p>
-      )}
     </div>
   );
 }
@@ -454,30 +466,46 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/** True while an entry can still be corrected: 24 hours after it was first saved. */
+function withinEditWindow(recordedAt: unknown, now = Date.now()): boolean {
+  if (typeof recordedAt !== 'string') return false; // entries saved before timestamps were kept stay locked
+  const at = Date.parse(recordedAt);
+  return !Number.isNaN(at) && now - at < ENCOUNTER_EDIT_WINDOW_MS;
+}
+
+const isPresent = (v: unknown) => v !== undefined && v !== null && v !== '';
+
 /**
- * A list of clinical entries. Each row is expandable and shows every stored field, labelled.
- * Entries can be edited in place; there is deliberately no delete control.
+ * A list of clinical entries shown as cards. Only one card is open at a time; the others collapse.
+ * Entries can be edited in place where `isEditable` allows. There is deliberately no delete control.
  */
 function EditableItems({
   items,
   render,
   empty,
   canEdit,
+  isEditable,
   fields,
   numeric,
   pending,
   onSave,
+  meta,
 }: {
   items: Row[];
   render: (r: Row) => unknown[];
   empty: string;
   canEdit: boolean;
+  /** Per-entry editing rule (e.g. the 24-hour window). Default: always editable. */
+  isEditable?: (r: Row) => boolean;
   fields: FieldSpec[];
   numeric?: string[];
   pending: boolean;
   onSave: (index: number, entry: Row) => void;
+  /** Line shown under the details, e.g. when the entry was recorded. */
+  meta?: (r: Row) => ReactNode;
 }) {
   const { t } = useTranslation();
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   if (items.length === 0) return <p className="text-sm text-slate-500">{empty}</p>;
 
@@ -487,32 +515,37 @@ function EditableItems({
     return spec ? t(spec.label) : key;
   };
   const orderedKeys = (r: Row) => {
-    const known = fields.map((f) => f.name).filter((k) => r[k] !== undefined && r[k] !== null && r[k] !== '');
-    const extra = Object.keys(r).filter(
-      (k) => !fields.some((f) => f.name === k) && r[k] !== undefined && r[k] !== null && r[k] !== '',
-    );
+    const hidden = ['recordedAt']; // shown through meta instead
+    const known = fields.map((f) => f.name).filter((k) => !hidden.includes(k) && isPresent(r[k]));
+    const extra = Object.keys(r).filter((k) => !hidden.includes(k) && !fields.some((f) => f.name === k) && isPresent(r[k]));
     return [...known, ...extra];
   };
   const valueText = (v: unknown) => (typeof v === 'object' ? JSON.stringify(v) : String(v));
 
   return (
-    <ul className="divide-y text-sm">
+    <ul className="space-y-3">
       {items.map((r, i) => {
-        const summary = render(r)
-          .filter((x) => x !== undefined && x !== null && x !== '')
-          .map(String)
-          .join(' · ');
+        const open = openIndex === i;
+        const summary = render(r).filter(isPresent).map(String).join(' · ');
+        const editable = canEdit && (isEditable ? isEditable(r) : true);
         return (
-          <li key={i} className="py-2">
-            <details className="group">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded px-1 py-1 hover:bg-slate-50">
-                <span className="min-w-0 break-words">{summary || t('noEntries')}</span>
-                <span className="shrink-0 text-xs text-brand-700 group-open:hidden">{t('showDetails')}</span>
-                <span className="hidden shrink-0 text-xs text-brand-700 group-open:inline">{t('hideDetails')}</span>
-              </summary>
+          <li key={i} className="rounded-lg border bg-white">
+            <button
+              type="button"
+              aria-expanded={open}
+              onClick={() => {
+                setOpenIndex(open ? null : i);
+                setEditing(null);
+              }}
+              className="flex w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-start hover:bg-slate-50"
+            >
+              <span className="min-w-0 break-words text-sm">{summary || t('noEntries')}</span>
+              <span className="shrink-0 text-xs text-brand-700">{open ? t('hideDetails') : t('showDetails')}</span>
+            </button>
 
-              <div className="mt-3 space-y-3 rounded border bg-slate-50 p-3">
-                {canEdit && editing === i ? (
+            {open && (
+              <div className="space-y-3 border-t px-4 py-4">
+                {editing === i ? (
                   <AddEntry
                     fields={fields}
                     numeric={numeric}
@@ -527,7 +560,7 @@ function EditableItems({
                   />
                 ) : (
                   <>
-                    <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+                    <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                       {orderedKeys(r).map((k) => (
                         <div key={k} className={typeof r[k] === 'string' && String(r[k]).length > 80 ? 'sm:col-span-2' : ''}>
                           <dt className="text-xs text-slate-500">{labelFor(k)}</dt>
@@ -535,19 +568,23 @@ function EditableItems({
                         </div>
                       ))}
                     </dl>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => setEditing(i)}
-                        className="rounded border px-3 py-1 text-sm text-brand-700 hover:bg-white"
-                      >
-                        {t('edit')}
-                      </button>
-                    )}
+                    {meta && <div className="text-xs text-slate-500">{meta(r)}</div>}
+                    {canEdit &&
+                      (editable ? (
+                        <button
+                          type="button"
+                          onClick={() => setEditing(i)}
+                          className="rounded border px-3 py-1 text-sm text-brand-700 hover:bg-slate-50"
+                        >
+                          {t('edit')}
+                        </button>
+                      ) : (
+                        <p className="text-xs text-slate-500">{t('editWindowClosed')}</p>
+                      ))}
                   </>
                 )}
               </div>
-            </details>
+            )}
           </li>
         );
       })}
@@ -558,20 +595,60 @@ function EditableItems({
 /** Maps an API error to a translation key, so the user sees a sentence instead of a code. */
 function saveErrorKey(err: unknown): string {
   const code = err instanceof ApiError ? err.code : '';
-  return ['validation_failed', 'entries_cannot_be_removed'].includes(code) ? code : 'saveFailed';
+  return ['validation_failed', 'entries_cannot_be_removed', 'facility_required', 'edit_window_closed'].includes(code)
+    ? code
+    : 'saveFailed';
 }
 
-/** Patient demographics (name, gender, date of birth, contact). Saved through the same PATCH route. */
+/** Save mutation for the patient record (PATCH). Each form gets its own instance. */
+function useSaveMutation(id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Row) => api.patch<{ patient: PatientRecord }>(`/api/patients/${id}`, body),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['patient', id] });
+      qc.invalidateQueries({ queryKey: ['labs', id] });
+    },
+  });
+}
+type SaveMutation = ReturnType<typeof useSaveMutation>;
+
+/** Visible confirmation or error after a save. Stays until the next save. */
+function SaveStatus({
+  mutation,
+  savedText,
+}: {
+  mutation: Pick<SaveMutation, 'isPending' | 'isSuccess' | 'isError' | 'error'>;
+  savedText?: string;
+}) {
+  const { t } = useTranslation();
+  if (mutation.isPending) return <p className="text-sm text-slate-500">{t('saving')}</p>;
+  if (mutation.isError) {
+    return (
+      <p role="alert" className="text-sm text-red-600">
+        {t(saveErrorKey(mutation.error))}
+      </p>
+    );
+  }
+  if (mutation.isSuccess) {
+    return (
+      <p role="status" className="text-sm font-medium text-green-700">
+        ✓ {savedText ?? t('savedConfirm')}
+      </p>
+    );
+  }
+  return null;
+}
+
+/** Patient demographics (name, gender, date of birth, contact). */
 function DemographicsForm({
   initial,
   disabled,
-  pending,
-  onSave,
+  save,
 }: {
   initial: { name: string; gender: string; dateOfBirth: string; contactNumber: string };
   disabled: boolean;
-  pending: boolean;
-  onSave: (v: Row) => void;
+  save: SaveMutation;
 }) {
   const { t } = useTranslation();
   const {
@@ -585,7 +662,7 @@ function DemographicsForm({
       className="grid gap-3 sm:grid-cols-2"
       onSubmit={handleSubmit((v) =>
         // Send trimmed values; the server requires a date of birth and a contact number.
-        onSave({
+        save.mutate({
           name: v.name.trim(),
           gender: v.gender,
           dateOfBirth: v.dateOfBirth,
@@ -629,10 +706,11 @@ function DemographicsForm({
         {errors.contactNumber && <p className="mt-1 text-xs text-red-600">{t('requiredField')}</p>}
       </div>
       {!disabled && (
-        <div className="sm:col-span-2">
-          <button disabled={pending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
+        <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+          <button disabled={save.isPending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
             {t('save')}
           </button>
+          <SaveStatus mutation={save} />
         </div>
       )}
     </form>
@@ -756,31 +834,108 @@ function AddEntry({
   );
 }
 
-function MedicalHistoryForm({
-  initial,
-  disabled,
-  onSave,
-}: {
-  initial: { chronicDiseases?: string; previousDiseases?: string; surgeries?: string };
-  disabled: boolean;
-  onSave: (v: { chronicDiseases?: string; previousDiseases?: string; surgeries?: string }) => void;
-}) {
+const MEDICAL_HISTORY_FIELDS = [
+  { name: 'chronicDiseases', label: 'chronicDiseases' },
+  { name: 'previousDiseases', label: 'previousDiseases' },
+  { name: 'surgeries', label: 'surgeries' },
+] as const;
+
+/**
+ * Medical history as a card. Shows the saved text with an Edit button; the form only appears
+ * while editing, and closes on a successful save.
+ */
+function MedicalHistoryCard({ initial, canEdit, save }: { initial: MedicalHistory; canEdit: boolean; save: SaveMutation }) {
   const { t } = useTranslation();
-  const { register, handleSubmit } = useForm({ defaultValues: initial });
-  const area = (name: 'chronicDiseases' | 'previousDiseases' | 'surgeries', label: string) => (
-    <div>
-      <label className="block text-sm" htmlFor={`mh-${name}`}>{t(label)}</label>
-      <textarea id={`mh-${name}`} rows={5} disabled={disabled} {...register(name)} className="mt-1 w-full rounded border px-2 py-1.5 disabled:bg-slate-50" />
+  const [editing, setEditing] = useState(false);
+  const savedAt = initial.savedAt ? new Date(initial.savedAt).toLocaleString() : null;
+
+  return (
+    <div className="space-y-3">
+      {editing ? (
+        <MedicalHistoryEditor initial={initial} save={save} onCancel={() => setEditing(false)} />
+      ) : (
+        <div className="rounded-lg border bg-white p-4">
+          <dl className="space-y-3 text-sm">
+            {MEDICAL_HISTORY_FIELDS.map((f) => (
+              <div key={f.name}>
+                <dt className="text-xs text-slate-500">{t(f.label)}</dt>
+                <dd className="whitespace-pre-wrap break-words text-slate-900">{initial[f.name] || '—'}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-slate-500">
+            <span>{savedAt ? `${t('lastSaved')}: ${savedAt}` : t('notSavedYet')}</span>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="rounded border px-3 py-1 text-sm text-brand-700 hover:bg-slate-50"
+              >
+                {t('edit')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {!editing && <SaveStatus mutation={save} />}
     </div>
   );
+}
+
+function MedicalHistoryEditor({
+  initial,
+  save,
+  onCancel,
+}: {
+  initial: MedicalHistory;
+  save: SaveMutation;
+  onCancel: () => void;
+}) {
+  const { t } = useTranslation();
+  const { register, handleSubmit } = useForm({
+    defaultValues: {
+      chronicDiseases: initial.chronicDiseases ?? '',
+      previousDiseases: initial.previousDiseases ?? '',
+      surgeries: initial.surgeries ?? '',
+    },
+  });
   return (
-    <form className="space-y-3" onSubmit={handleSubmit((v) => onSave(v))}>
-      {area('chronicDiseases', 'chronicDiseases')}
-      {area('previousDiseases', 'previousDiseases')}
-      {area('surgeries', 'surgeries')}
-      {!disabled && (
-        <button className="rounded bg-brand-700 px-4 py-2 text-sm text-white">{t('save')}</button>
+    <form
+      className="space-y-3 rounded-lg border bg-white p-4"
+      onSubmit={handleSubmit((v) =>
+        // The server stamps savedAt itself; only the three text fields are sent.
+        save.mutate(
+          {
+            medicalHistory: {
+              chronicDiseases: v.chronicDiseases,
+              previousDiseases: v.previousDiseases,
+              surgeries: v.surgeries,
+            },
+          },
+          { onSuccess: onCancel },
+        ),
       )}
+    >
+      {MEDICAL_HISTORY_FIELDS.map((f) => (
+        <div key={f.name}>
+          <label className="block text-sm" htmlFor={`mh-${f.name}`}>{t(f.label)}</label>
+          <textarea
+            id={`mh-${f.name}`}
+            rows={4}
+            {...register(f.name)}
+            className="mt-1 w-full rounded border px-2 py-1.5"
+          />
+        </div>
+      ))}
+      <div className="flex flex-wrap items-center gap-2">
+        <button disabled={save.isPending} className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50">
+          {t('save')}
+        </button>
+        <button type="button" onClick={onCancel} className="rounded border px-4 py-2 text-sm">
+          {t('cancel')}
+        </button>
+        <SaveStatus mutation={save} />
+      </div>
     </form>
   );
 }

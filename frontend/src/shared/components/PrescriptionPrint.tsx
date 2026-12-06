@@ -1,5 +1,8 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import type { Prescription } from '@aorta-iq/shared';
+import { api } from '../lib/api';
 
 /**
  * Printable electronic prescription. Two separate templates: English and Arabic.
@@ -115,7 +118,7 @@ function dispenserOf(rx: Prescription) {
   };
 }
 
-function Template({ L, rx, rtl }: { L: Labels; rx: Prescription; rtl: boolean }) {
+function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolean; qr?: ReactNode }) {
   const issued = rx.prescriptionDate ?? rx.issuedAt.slice(0, 10);
   const pharmacist = dispenserOf(rx);
   const gender = rx.patientGender ? (L.genders[rx.patientGender] ?? rx.patientGender) : '';
@@ -229,13 +232,48 @@ function Template({ L, rx, rtl }: { L: Labels; rx: Prescription; rtl: boolean })
           </div>
         )}
       </div>
+      {qr}
       <p className="mt-4 text-xs">{L.copyright}</p>
     </div>
   );
 }
 
-export function PrescriptionPrint({ prescription }: { prescription: Prescription }) {
+/**
+ * QR code that opens the public copy of this prescription (/rx/:token). Creating the link is
+ * doctor-only on the server, so this is only rendered for the prescribing doctor.
+ */
+function ShareQr({ id }: { id: string }) {
+  const { t } = useTranslation();
+  const share = useQuery({
+    queryKey: ['rx-share', id],
+    queryFn: () => api.post<{ url: string; qrDataUrl: string; expiresAt: string }>(`/api/rx/prescriptions/${id}/share`),
+    // One link per prescription per session; the server token lasts 30 days.
+    staleTime: Infinity,
+    retry: false,
+  });
+  if (share.isPending) return <p className="mt-6 text-xs">{t('rxSharePreparing')}</p>;
+  if (share.isError) return <p className="mt-6 text-xs text-red-600">{t('rxShareFailed')}</p>;
+  return (
+    <figure className="mt-6 flex items-center gap-4 border-t pt-4">
+      <img src={share.data.qrDataUrl} alt={t('rxShareQrAlt')} className="h-32 w-32" />
+      <figcaption className="text-xs">
+        <p>{t('rxShareScanHelp')}</p>
+        <p className="mt-1">
+          {t('rxShareValidUntil')}: {new Date(share.data.expiresAt).toLocaleDateString()}
+        </p>
+      </figcaption>
+    </figure>
+  );
+}
+
+/** `shareQr`: add the public QR code (doctor's printed copy). Pharmacists' copies have none. */
+export function PrescriptionPrint({ prescription, shareQr = false }: { prescription: Prescription; shareQr?: boolean }) {
   const { i18n } = useTranslation();
   const isAr = (i18n.resolvedLanguage ?? i18n.language ?? '').startsWith('ar');
-  return isAr ? <Template L={AR} rx={prescription} rtl /> : <Template L={EN} rx={prescription} rtl={false} />;
+  const qr = shareQr ? <ShareQr id={prescription.id} /> : undefined;
+  return isAr ? (
+    <Template L={AR} rx={prescription} rtl qr={qr} />
+  ) : (
+    <Template L={EN} rx={prescription} rtl={false} qr={qr} />
+  );
 }

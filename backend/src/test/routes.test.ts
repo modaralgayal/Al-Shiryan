@@ -101,9 +101,22 @@ describe('S2 route guards & flow', () => {
     const res = await request(app)
       .post(`/api/pharmacist/prescriptions/rx1/dispense`)
       .set('x-user', user('pharmacist'))
-      .send({ pharmacistId: UID, itemIds: [UID] });
+      .send({
+        itemIds: [UID],
+        pharmacistName: 'Sara Ali',
+        pharmacistLicenseId: 'PH-778',
+        pharmacyName: 'Al Shifa Pharmacy',
+      });
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('partial');
+  });
+
+  it('dispense refuses a request without the pharmacist name, ID and pharmacy (400)', async () => {
+    const res = await request(app)
+      .post(`/api/pharmacist/prescriptions/rx1/dispense`)
+      .set('x-user', user('pharmacist'))
+      .send({ itemIds: [UID] });
+    expect(res.status).toBe(400);
   });
 
   it('file presign rejects a disallowed content type (400)', async () => {

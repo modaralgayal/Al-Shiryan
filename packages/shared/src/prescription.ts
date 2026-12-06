@@ -27,16 +27,29 @@ const prescriptionPatientSchema = z.object({
   patientWeightKg: z.number().positive().max(500).optional(),
 });
 
-export const prescriptionCreateSchema = prescriptionPatientSchema.extend({
+/**
+ * Every patient field is required when a prescription is issued. A prescription for a patient
+ * already on file takes these from the record; a new patient is created from them.
+ */
+const requiredPatientSchema = prescriptionPatientSchema.extend({
+  patientName: z.string().trim().min(1).max(200),
+  patientDateOfBirth: z.string().min(1).max(20),
+  patientContactNumber: z.string().trim().min(1).max(40),
+  patientAge: z.number().int().nonnegative().max(150),
+  patientGender: genderSchema,
+  patientWeightKg: z.number().positive().max(500),
+});
+
+export const prescriptionCreateSchema = requiredPatientSchema.extend({
   prescriptionDate: z.string().max(20).optional(), // ISO date chosen by the doctor
   notes: z.string().max(2000).optional(),
   items: z.array(prescriptionItemInputSchema).min(1),
   // Prescriber identity. The backend re-derives name + doctor ID from the authenticated
   // user, so these values are never trusted from the client.
   doctorFullName: z.string().min(1),
-  hospitalName: z.string().min(1),
-  doctorContactNumber: z.string().optional(),
-  drugAllergies: z.string().max(2000).optional(),
+  hospitalName: z.string().trim().min(1, 'hospital_required').max(160),
+  doctorContactNumber: z.string().trim().min(1, 'doctor_contact_required').max(40),
+  drugAllergies: z.string().trim().min(1, 'allergies_required').max(2000),
 });
 export type PrescriptionCreate = z.infer<typeof prescriptionCreateSchema>;
 
@@ -85,9 +98,13 @@ export type Prescription = z.infer<typeof prescriptionSchema>;
 
 /** Pharmacist marks items as given; prescription stays active until ALL items are given. */
 export const dispenseInputSchema = z.object({
-  pharmacistId: z.string().uuid().optional(), // ignored: the authenticated user is the dispenser
   itemIds: z.array(z.string().uuid()).min(1),
+  // Entered by the pharmacist for each dispense: a pharmacy can have several pharmacists.
+  pharmacistName: z.string().trim().min(2, 'pharmacist_name_required').max(120),
+  pharmacistLicenseId: z.string().trim().min(3, 'pharmacist_id_required').max(60),
+  pharmacyName: z.string().trim().min(2, 'pharmacy_name_required').max(160),
 });
+export type DispenseInput = z.infer<typeof dispenseInputSchema>;
 
 /** Correcting a prescription creates a new version. The patient is kept from the original. */
 export const prescriptionReviseSchema = prescriptionCreateSchema.omit({
