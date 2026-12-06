@@ -42,17 +42,19 @@ describe('POST /api/contact/access', () => {
     expect(values).not.toHaveBeenCalled();
   });
 
-  it('stores the request with role and professional ID, audits it and returns 201', async () => {
+  it('stores the request as a structured row with role and professional ID, audits it and returns 201', async () => {
     const res = await request(app).post('/api/contact/access').send(valid);
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ ok: true, id: 'a-1' });
     expect(values).toHaveBeenCalledWith(
       expect.objectContaining({
         email: 'layla@example.com',
-        message: expect.stringContaining('[ACCESS REQUEST] Role: doctor · Professional ID: IQ-12345'),
+        role: 'doctor',
+        professionalId: 'IQ-12345',
+        message: null,
       }),
     );
-    expect(audit).toHaveBeenCalledWith(null, 'access_request_submit', 'contact_messages', 'a-1', { role: 'doctor' });
+    expect(audit).toHaveBeenCalledWith(null, 'access_request_submit', 'access_requests', 'a-1', { role: 'doctor' });
   });
 
   it('does not accept a general contact message on the access route without a role', async () => {

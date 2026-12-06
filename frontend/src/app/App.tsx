@@ -18,6 +18,7 @@ import PrescriptionList from '../features/prescriptions/pages/PrescriptionList';
 import PatientSearch from '../features/patients/pages/PatientSearch';
 import PharmacistFulfillment from '../features/pharmacist/pages/PharmacistFulfillment';
 import AdminPanel from '../features/admin/pages/AdminPanel';
+import AccessRequests from '../features/admin/pages/AccessRequests';
 import PatientDetail from '../features/patients/pages/PatientDetail';
 import QrVerifyPage from '../features/qr/pages/QrVerifyPage';
 
@@ -86,6 +87,14 @@ export default function App() {
           element={
             <RequireRole roles={['admin']}>
               <AdminPanel />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/access-requests"
+          element={
+            <RequireRole roles={['admin']}>
+              <AccessRequests />
             </RequireRole>
           }
         />

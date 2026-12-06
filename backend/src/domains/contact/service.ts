@@ -1,5 +1,5 @@
 import { db } from '../../db/client';
-import { contactMessages } from '../../db/schema';
+import { contactMessages, accessRequests } from '../../db/schema';
 import { audit } from '../../services/auditLog';
 import { sendEmail, escapeHtml } from '../../services/email';
 import type { AccessRequest, ContactMessage } from '@aorta-iq/shared';
@@ -34,11 +34,24 @@ export async function submitContact(input: ContactMessage): Promise<string> {
  * message text (no separate columns), then the team is asked to create an invite link.
  */
 export async function submitAccessRequest(input: AccessRequest): Promise<string> {
-  const stored = `[ACCESS REQUEST] Role: ${input.role} · Professional ID: ${input.professionalId}\n\n${input.message ?? ''}`;
-  const id = await store(input, stored, 'access_request_submit', { role: input.role });
+  const [row] = await db
+    .insert(accessRequests)
+    .values({
+      name: input.name,
+      company: input.company ? input.company : null,
+      email: input.email,
+      phone: input.phone ? input.phone : null,
+      role: input.role,
+      professionalId: input.professionalId,
+      message: input.message ? input.message : null,
+    })
+    .returning({ id: accessRequests.id });
+  if (!row) throw Object.assign(new Error('insert_failed'), { statusCode: 500 });
+  await audit(null, 'access_request_submit', 'access_requests', row.id, { role: input.role });
+  const id = row.id;
   const details = `<p><strong>Requested role:</strong> ${escapeHtml(input.role)}</p>
 <p><strong>Professional ID:</strong> ${escapeHtml(input.professionalId)}</p>
-<p>Please review this request, then create an invite link in the admin panel and send it to the applicant.</p>`;
+<p>Review this request on the Access Requests page of the admin panel and approve it to email the invite link.</p>`;
   void notifyTeam(input, id, {
     subject: `Invite link requested: ${input.name} (${input.role})`,
     details,
@@ -87,7 +100,7 @@ async function notifyTeam(
 ${opts.details}
 <p><strong>Message:</strong></p>
 <p style="white-space:pre-wrap">${escapeHtml(input.message ?? '—')}</p>
-<p style="color:#64748b;font-size:12px">Stored as contact message ${id}</p>`,
+<p style="color:#64748b;font-size:12px">Reference ${id}</p>`,
   });
 
   // Access requests get an acknowledgement so the applicant knows it arrived.

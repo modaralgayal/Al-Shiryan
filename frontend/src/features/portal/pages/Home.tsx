@@ -6,7 +6,7 @@ import { DoctorServices } from '../components/DoctorServices';
 import { PharmacistPortalIntro } from '../components/PharmacistPortalIntro';
 import { PharmacistTips } from '../components/PharmacistTips';
 import { LearnAbout } from '../components/LearnAbout';
-import { NewEraBand, WhoWeAreBand, ContactDetails } from '../components/AboutBands';
+import { NewEraBand, WhoWeAreBand } from '../components/AboutBands';
 import { Reveal } from '../components/Reveal';
 import { PressReleaseCard } from '../components/PressReleaseCard';
 import { ResearchPaperRow } from '../components/ResearchPaperRow';
@@ -80,10 +80,6 @@ export default function Home() {
             ))}
           </div>
         </section>
-      </Reveal>
-
-      <Reveal>
-        <ContactDetails />
       </Reveal>
 
       <Reveal>

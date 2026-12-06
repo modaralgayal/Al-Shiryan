@@ -65,6 +65,24 @@ export const inviteLinks = pgTable('invite_links', {
   ...lifecycle,
 });
 
+// Public "Request access" submissions. An admin reviews each one on the Access Requests page
+// and approves it, which emails an invite link to the applicant.
+export const accessRequests = pgTable('access_requests', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  company: text('company'),
+  email: text('email').notNull(),
+  phone: text('phone'),
+  role: roleEnum('role').notNull(),
+  professionalId: text('professional_id').notNull(),
+  message: text('message'),
+  // pending -> sending (claimed by an admin while the email goes out) -> approved
+  status: text('status').notNull().default('pending'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  reviewedBy: uuid('reviewed_by'),
+});
+
 export const patients = pgTable('patients', {
   id: uuid('id').primaryKey().defaultRandom(),
   // Patient ID Number: system-generated, unique, the only patient identifier.

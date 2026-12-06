@@ -26,6 +26,7 @@ const WORKSPACE_NAV = [
   { to: '/prescriptions/new', key: 'writePrescription', roles: ['doctor'] as const },
   { to: '/fulfill', key: 'fulfill', roles: ['pharmacist'] as const },
   { to: '/admin', key: 'adminPanel', roles: ['admin'] as const },
+  { to: '/access-requests', key: 'accessRequests', roles: ['admin'] as const },
 ];
 
 export function Layout({ children }: { children: ReactNode }) {

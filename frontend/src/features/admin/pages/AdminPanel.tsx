@@ -13,6 +13,7 @@ export default function AdminPanel() {
   const [role, setRole] = useState<Role>('doctor');
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [emailSent, setEmailSent] = useState<boolean | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
 
   const accounts = useQuery({
@@ -40,10 +41,12 @@ export default function AdminPanel() {
   const patientName = (id: string) => patients.data?.patients.find((p) => p.id === id)?.name ?? id;
 
   const invite = useMutation({
-    mutationFn: () => api.post<{ token: string; inviteLink: string }>('/api/admin/invites', { email, role }),
+    mutationFn: () =>
+      api.post<{ token: string; inviteLink: string; emailSent: boolean }>('/api/admin/invites', { email, role }),
     onSuccess: (data) => {
       setEmail('');
       setInviteLink(data.inviteLink);
+      setEmailSent(data.emailSent);
       setCopied(false);
     },
   });
@@ -76,6 +79,7 @@ export default function AdminPanel() {
           <button
             onClick={() => {
               setInviteLink(null);
+              setEmailSent(null);
               invite.mutate();
             }}
             className="rounded bg-brand-700 px-3 py-2 text-white"
@@ -86,6 +90,8 @@ export default function AdminPanel() {
         {invite.isError && <p className="text-sm text-red-600">{(invite.error as Error).message}</p>}
         {inviteLink && (
           <div className="mt-3 rounded border bg-slate-50 p-3">
+            {emailSent === true && <p className="mb-2 text-sm text-green-700">{t('inviteEmailed')}</p>}
+            {emailSent === false && <p className="mb-2 text-sm text-amber-700">{t('inviteNotEmailed')}</p>}
             <p className="mb-1 text-sm font-medium">{t('inviteLink')}</p>
             <p className="mb-2 text-xs text-slate-500">{t('inviteManualNote')}</p>
             <div className="flex items-center gap-2">

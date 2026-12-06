@@ -13,14 +13,18 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+export const INVITE_TTL_HOURS = 72;
+
+/** `token` lets the caller make the link first (e.g. to email it before the invite is saved). */
 export async function createInvite(opts: {
   role: Role;
   createdBy: string;
   email?: string;
   ttlHours?: number;
+  token?: string;
 }): Promise<string> {
-  const token = makeInviteToken();
-  const expiresAt = new Date(Date.now() + (opts.ttlHours ?? 72) * 3600 * 1000);
+  const token = opts.token ?? makeInviteToken();
+  const expiresAt = new Date(Date.now() + (opts.ttlHours ?? INVITE_TTL_HOURS) * 3600 * 1000);
   await db.insert(inviteLinks).values({
     tokenHash: hashToken(token),
     role: opts.role,
@@ -64,4 +68,9 @@ export async function redeemInvite(token: string): Promise<RedeemedInvite> {
     .set({ usedAt: new Date() })
     .where(eq(inviteLinks.tokenHash, hash));
   return { role: inv.role, email: inv.email };
+}
+
+/** The register-page link an invitee opens. */
+export function inviteLinkFor(token: string): string {
+  return `${process.env.CLIENT_ORIGIN ?? ''}/register?token=${token}`;
 }

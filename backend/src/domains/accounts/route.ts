@@ -7,7 +7,11 @@ import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../auth/rbac';
 import { validateBody } from '../../middleware/validate';
 import { inviteCreateSchema, ageFromDateOfBirth } from '@aorta-iq/shared';
-import { createInvite } from '../../services/inviteLinks';
+import { INVITE_TTL_HOURS, createInvite, inviteLinkFor } from '../../services/inviteLinks';
+import { sendInviteEmail } from '../../services/inviteEmail';
+import { approveAccessRequest, listAccessRequests } from './accessRequests';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { audit } from '../../services/auditLog';
 import { isAdminInviteAllowed } from '../../core/access';
 import { deleteUser, firebaseEnabled } from '../../auth/firebaseAdmin';
@@ -27,11 +31,32 @@ adminRouter.post('/invites', validateBody(inviteCreateSchema), asyncRoute(async 
     email: req.body.email,
     createdBy: req.user!.id,
   });
-  const link = `${process.env.CLIENT_ORIGIN ?? ''}/register?token=${token}`;
+  const link = inviteLinkFor(token);
+  // With an email address the invite is emailed to it. The link is still returned, so the admin
+  // can copy it if the email could not be sent (Resend not configured, or a send failure).
+  const emailSent = req.body.email
+    ? await sendInviteEmail({ to: req.body.email, role: req.body.role, link, expiresInHours: INVITE_TTL_HOURS })
+    : false;
   await audit(req.user!.id, 'invite_created', 'invite_links', undefined, {
     role: req.body.role,
+    emailed: emailSent,
   });
-  res.json({ token, inviteLink: link });
+  res.json({ token, inviteLink: link, emailSent });
+}));
+
+// Admin reviews "Request access" submissions on the Access Requests page.
+adminRouter.get('/access-requests', asyncRoute(async (_req, res) => {
+  res.json({ requests: await listAccessRequests() });
+}));
+
+// Approve emails the invite link to the applicant. Errors are mapped to HTTP codes the page shows.
+adminRouter.post('/access-requests/:id/approve', asyncRoute(async (req, res) => {
+  const id = req.params.id!;
+  if (!UUID.test(id)) return res.status(404).json({ error: 'not_found' });
+  const result = await approveAccessRequest(id, req.user!.id);
+  if (result.ok) return res.json({ ok: true });
+  const status = { not_found: 404, not_pending: 409, email_failed: 502 }[result.error];
+  res.status(status).json({ error: result.error });
 }));
 
 // Admin views all registered accounts (never the soft-deleted ones).

@@ -11,7 +11,15 @@ vi.mock('../middleware/authenticate', () => ({
   },
 }));
 vi.mock('../services/auditLog', () => ({ audit: vi.fn(async () => {}) }));
-vi.mock('../services/inviteLinks', () => ({ createInvite: vi.fn(async () => 'tok') }));
+vi.mock('../services/inviteLinks', () => ({
+  createInvite: vi.fn(async () => 'tok'),
+  inviteLinkFor: (t: string) => `/register?token=${t}`,
+  INVITE_TTL_HOURS: 72,
+}));
+vi.mock('../services/email', async (orig) => ({
+  ...(await orig<typeof import('../services/email')>()),
+  sendEmail: vi.fn(async () => false),
+}));
 vi.mock('../auth/firebaseAdmin', () => ({
   firebaseEnabled: true,
   deleteUser: vi.fn(async () => {}),
