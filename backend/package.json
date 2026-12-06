@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx src/db/migrate.ts && tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
@@ -16,7 +16,8 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:danger": "tsx src/db/migrate.ts --danger",
     "db:seed": "tsx src/db/seed.ts",
-    "db:bootstrap-admin": "tsx src/db/bootstrap-admin.ts"
+    "db:bootstrap-admin": "tsx src/db/bootstrap-admin.ts",
+    "db:status": "tsx src/db/status.ts"
   },
   "dependencies": {
     "@aorta-iq/shared": "workspace:*",

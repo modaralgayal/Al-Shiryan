@@ -79,3 +79,20 @@ export async function runMigrations(opts: MigrateOptions = {}): Promise<string[]
     await pool.end();
   }
 }
+
+/** Migration files on disk that are not yet recorded in the database. Read-only. */
+export async function pendingMigrations(): Promise<string[]> {
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith('.sql')).sort();
+    const exists = await pool.query(`SELECT to_regclass('public._aorta_migrations') AS t`);
+    const applied = new Set<string>();
+    if (exists.rows[0]?.t) {
+      const rows = await pool.query('SELECT name FROM _aorta_migrations');
+      for (const r of rows.rows) applied.add(r.name as string);
+    }
+    return files.filter((f) => !applied.has(f));
+  } finally {
+    await pool.end();
+  }
+}

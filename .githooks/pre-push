@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Pre-push gate: typecheck, tests, and local database migrations must be current.
+# Bypass only in an emergency: git push --no-verify
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+echo "→ pnpm verify (typecheck, tests, migration status)"
+if ! pnpm verify; then
+  echo ""
+  echo "Push blocked. If the failure is 'pending migration', run: pnpm db:migrate"
+  exit 1
+fi

@@ -117,7 +117,18 @@ pnpm test           # backend + frontend suites
 pnpm --filter @aorta-iq/backend db:migrate   # apply migrations (additive-only)
 pnpm --filter @aorta-iq/backend db:danger    # gated destructive migrations
 pnpm --filter @aorta-iq/backend db:seed      # seed drugs
+pnpm db:status      # exit 1 if migration files are not applied to DATABASE_URL
+pnpm verify         # typecheck + tests + db:status (the pre-push gate)
 ```
+
+## Shipping routine
+
+1. **Pull and migrate.** After pulling, run `pnpm install` then `pnpm db:migrate`. `pnpm dev` also applies pending migrations before the API starts.
+2. **Develop.** Add new migrations as new numbered `.sql` files. Never edit an applied one.
+3. **Pre-push gate.** `pnpm install` sets `core.hooksPath` to `.githooks`. The `pre-push` hook runs `pnpm verify` and blocks the push if typecheck, tests, or migrations fail. Emergency bypass: `git push --no-verify`.
+4. **CI.** Pull requests run typecheck, tests, the production build, and a migration job that applies every migration to an empty Postgres 16 database.
+5. **Branch, then merge.** Work on a branch and merge to `main` through a PR. `main` auto-deploys to Render, and Render runs the migrations before each deploy.
+6. **After a deploy.** Check the API logs for `listening on`. If an endpoint returns 500, check the migration status first.
 
 ## Database guardrails (no accidental deletion)
 

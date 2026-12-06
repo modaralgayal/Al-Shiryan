@@ -16,6 +16,9 @@
     "db:generate": "pnpm --filter @aorta-iq/backend db:generate",
     "db:migrate": "pnpm --filter @aorta-iq/backend db:migrate",
     "db:seed": "pnpm --filter @aorta-iq/backend db:seed",
-    "db:danger": "pnpm --filter @aorta-iq/backend db:danger"
+    "db:danger": "pnpm --filter @aorta-iq/backend db:danger",
+    "db:status": "pnpm --filter @aorta-iq/backend db:status",
+    "verify": "pnpm typecheck && pnpm test && pnpm db:status",
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   }
 }

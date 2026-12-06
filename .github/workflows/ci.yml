@@ -31,3 +31,31 @@ jobs:
       - run: pnpm test
       # Gate 3: production build succeeds (the same build Render runs).
       - run: pnpm build
+
+  # Gate 4: every migration applies cleanly to an empty database, and the migration status check passes.
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aorta
+          POSTGRES_PASSWORD: aorta
+          POSTGRES_DB: aorta_iq
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U aorta" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://aorta:aorta@localhost:5432/aorta_iq
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @aorta-iq/backend db:migrate
+      - run: pnpm db:status
