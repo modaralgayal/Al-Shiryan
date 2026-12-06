@@ -17,7 +17,8 @@ services:
     plan: starter
     rootDir: .
     buildCommand: corepack enable && pnpm install --frozen-lockfile --prod=false
-    startCommand: pnpm --filter @aorta-iq/backend start
+    # Run tsx directly: starting through pnpm makes Corepack download pnpm on every boot, which slows startup.
+    startCommand: cd backend && ./node_modules/.bin/tsx src/index.ts
     # Runs the guarded, additive migrator before each deploy. A failed migration aborts the deploy.
     preDeployCommand: pnpm --filter @aorta-iq/backend db:migrate
     healthCheckPath: /health
