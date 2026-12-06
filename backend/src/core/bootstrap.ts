@@ -15,6 +15,7 @@ import { qrRouter } from '../domains/qr';
 import { rxShareRouter } from '../domains/rxshare';
 import { guidelinesRouter } from '../domains/guidelines';
 import { ebmgRouter } from '../domains/ebmg';
+import { medbaseRouter } from '../domains/medbase';
 import { videosRouter } from '../domains/videos/route';
 
 /**
@@ -46,6 +47,7 @@ export function createApp() {
   app.use('/api/rx', rxShareRouter);
   app.use('/api/guidelines', guidelinesRouter);
   app.use('/api/ebmg', ebmgRouter);
+  app.use('/api/medbase', medbaseRouter);
   app.use('/api/videos', videosRouter);
 
   app.use(errorHandler);
