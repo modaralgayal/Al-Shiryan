@@ -44,9 +44,11 @@ const medicalHistorySchema = z.object({
   surgeries: z.string().max(2000).optional(),
   // Set by the server each time the card is saved (never trusted from the client).
   savedAt: z.string().optional(),
+  // Set by the server when the card first gets content. Starts the 24-hour edit window.
+  recordedAt: z.string().optional(),
 });
 
-/** A visit can be corrected for this long after it was first saved. Enforced by the server. */
+/** Medical history and visits can be corrected for this long after they were first saved. Enforced by the server. */
 export const ENCOUNTER_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------

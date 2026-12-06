@@ -35,7 +35,13 @@ type Prescription = {
   items: { drugName: string | null; amount: number; status: string }[];
 };
 
-type MedicalHistory = { chronicDiseases?: string; previousDiseases?: string; surgeries?: string; savedAt?: string };
+type MedicalHistory = {
+  chronicDiseases?: string;
+  previousDiseases?: string;
+  surgeries?: string;
+  savedAt?: string;
+  recordedAt?: string;
+};
 
 type LabSeries = { key: string; label: string; unit: string | null; points: { date: string; value: number }[] };
 
@@ -848,6 +854,11 @@ function MedicalHistoryCard({ initial, canEdit, save }: { initial: MedicalHistor
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
   const savedAt = initial.savedAt ? new Date(initial.savedAt).toLocaleString() : null;
+  const hasContent = MEDICAL_HISTORY_FIELDS.some((f) => (initial[f.name] ?? '').trim().length > 0);
+  // Mirrors the server: a card with a first-save stamp is editable for 24 hours. Empty cards stay open.
+  // Content saved before timestamps existed is locked.
+  const editable = canEdit && (initial.recordedAt ? withinEditWindow(initial.recordedAt) : !hasContent);
+  const recordedAt = initial.recordedAt ? new Date(initial.recordedAt) : null;
 
   return (
     <div className="space-y-3">
@@ -864,8 +875,17 @@ function MedicalHistoryCard({ initial, canEdit, save }: { initial: MedicalHistor
             ))}
           </dl>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-xs text-slate-500">
-            <span>{savedAt ? `${t('lastSaved')}: ${savedAt}` : t('notSavedYet')}</span>
-            {canEdit && (
+            <span>
+              {savedAt ? `${t('lastSaved')}: ${savedAt}` : t('notSavedYet')}
+              {recordedAt && (
+                <>
+                  {' · '}
+                  {t('recordedOn')}: {recordedAt.toLocaleString()} · {t('editableUntil')}:{' '}
+                  {new Date(recordedAt.getTime() + ENCOUNTER_EDIT_WINDOW_MS).toLocaleString()}
+                </>
+              )}
+            </span>
+            {editable ? (
               <button
                 type="button"
                 onClick={() => setEditing(true)}
@@ -873,6 +893,8 @@ function MedicalHistoryCard({ initial, canEdit, save }: { initial: MedicalHistor
               >
                 {t('edit')}
               </button>
+            ) : (
+              canEdit && hasContent && <span className="text-slate-500">{t('editWindowClosed')}</span>
             )}
           </div>
         </div>

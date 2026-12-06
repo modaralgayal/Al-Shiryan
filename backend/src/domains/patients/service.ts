@@ -158,6 +158,12 @@ function withoutServerFields(entry: Record<string, unknown>): Record<string, unk
   return rest;
 }
 
+/** The card's save time is server-owned too; it is not part of the content being compared. */
+function withoutSavedAt(entry: Record<string, unknown>): Record<string, unknown> {
+  const { savedAt: _savedAt, ...rest } = entry;
+  return rest;
+}
+
 /** A visit may be corrected only within the edit window after it was first saved. */
 function editWindowOpen(recordedAt: string | undefined, now: Date): boolean {
   if (!recordedAt) return false; // saved before timestamps existed: treated as closed
@@ -210,9 +216,35 @@ export async function updatePatient(id: string, input: PatientUpdate, actorId: s
     requireFacility('radiology', input.radiology as unknown as Record<string, unknown>[], before.radiology as unknown as Record<string, unknown>[]);
   }
 
-  // Medical history is one card: stamp the save time whenever the card is saved.
+  // Medical history is one card. Its first save with content starts the 24-hour edit window;
+  // after that, a changed save is refused once the window closes. Unchanged saves keep the stamps.
   if (input.medicalHistory !== undefined) {
-    merged.medicalHistory = { ...input.medicalHistory, savedAt: nowIso };
+    const prior = (before.medicalHistory ?? {}) as Record<string, unknown>;
+    const incoming = withoutServerFields(
+      withoutSavedAt(input.medicalHistory as Record<string, unknown>),
+    );
+    const priorBody = withoutServerFields(withoutSavedAt(prior));
+    // Blank fields count as absent, so an empty card saved with '' is not a change.
+    const dropBlank = (o: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(o).filter(([, v]) => !(typeof v === 'string' && v.trim().length === 0)));
+    const changed = canonical(dropBlank(incoming)) !== canonical(dropBlank(priorBody));
+    const priorHasContent = Object.values(priorBody).some((v) => typeof v === 'string' && v.trim().length > 0);
+    let recordedAt: string | undefined;
+    if (typeof prior.recordedAt === 'string') {
+      if (changed && !editWindowOpen(prior.recordedAt, now)) conflict('edit_window_closed');
+      recordedAt = prior.recordedAt;
+    } else if (!priorHasContent) {
+      // First time anything is written to the card.
+      recordedAt = changed ? nowIso : undefined;
+    } else if (changed) {
+      // Legacy content saved before timestamps existed: locked, like legacy visits.
+      conflict('edit_window_closed');
+    }
+    merged.medicalHistory = {
+      ...incoming,
+      savedAt: changed ? nowIso : (typeof prior.savedAt === 'string' ? prior.savedAt : nowIso),
+      ...(recordedAt ? { recordedAt } : {}),
+    };
   }
 
   const sections = ehrSectionsSchema.parse(merged);
