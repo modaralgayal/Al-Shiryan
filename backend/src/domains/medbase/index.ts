@@ -1,0 +1,1 @@
+export { medbaseRouter } from './route';

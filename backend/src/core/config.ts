@@ -18,5 +18,11 @@ export const config = {
   /** EBM Guidelines (Duodecim) SSO credentials, issued by Duodecim. Never sent to the browser. */
   ebmgClientId: () => str('EBMG_CLIENT_ID'),
   ebmgClientSecret: () => str('EBMG_CLIENT_SECRET'),
+  /** Medbase Portal: RSA private key (PEM) that signs the login token. Its public half is held by Medbase. */
+  medbaseJwtPrivateKey: () => str('MEDBASE_JWT_PRIVATE_KEY').replace(/\\n/g, '\n'),
+  /** Medbase portal base URL. Production by default; QA is https://qa.medbaseportal.com. */
+  medbasePortalUrl: () => str('MEDBASE_PORTAL_URL', 'https://medbaseportal.com'),
+  /** Medbase package claim (iss) that selects which Medbase contents this clinic sees. */
+  medbaseIss: () => str('MEDBASE_ISS'),
   isProd: () => process.env.NODE_ENV === 'production',
 };
