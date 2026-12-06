@@ -24,7 +24,6 @@ const WORKSPACE_NAV = [
   { to: '/patients', key: 'patients', roles: ['doctor', 'admin'] as const },
   { to: '/patient-prescriptions', key: 'findPatient', roles: ['doctor', 'admin'] as const },
   { to: '/prescriptions/new', key: 'writePrescription', roles: ['doctor'] as const },
-  { to: '/guidelines', key: 'clinicalGuidelines', roles: ['doctor', 'admin'] as const },
   { to: '/fulfill', key: 'fulfill', roles: ['pharmacist'] as const },
   { to: '/admin', key: 'adminPanel', roles: ['admin'] as const },
 ];

@@ -4,8 +4,8 @@ import { useAuth } from '../../../shared/lib/useAuth';
 import { HomeHero } from '../components/HomeHero';
 import { DoctorServices } from '../components/DoctorServices';
 import { PharmacistPortalIntro } from '../components/PharmacistPortalIntro';
+import { PharmacistTips } from '../components/PharmacistTips';
 import { LearnAbout } from '../components/LearnAbout';
-import { ContactForm } from '../components/ContactForm';
 import { NewEraBand, WhoWeAreBand, ContactDetails } from '../components/AboutBands';
 import { Reveal } from '../components/Reveal';
 import { PressReleaseCard } from '../components/PressReleaseCard';
@@ -22,6 +22,8 @@ export default function Home() {
       <HomeHero />
 
       {user?.role === 'pharmacist' && <PharmacistPortalIntro />}
+
+      {user?.role === 'pharmacist' && <PharmacistTips />}
 
       {user?.role === 'doctor' && <DoctorServices />}
 
@@ -78,10 +80,6 @@ export default function Home() {
             ))}
           </div>
         </section>
-      </Reveal>
-
-      <Reveal>
-        <ContactForm />
       </Reveal>
 
       <Reveal>

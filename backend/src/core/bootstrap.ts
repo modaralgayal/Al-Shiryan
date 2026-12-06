@@ -14,6 +14,7 @@ import { contactRouter } from '../domains/contact';
 import { qrRouter } from '../domains/qr';
 import { guidelinesRouter } from '../domains/guidelines';
 import { ebmgRouter } from '../domains/ebmg';
+import { videosRouter } from '../domains/videos/route';
 
 /**
  * Composes the Express app. Each domain owns its router (exported from its
@@ -43,6 +44,7 @@ export function createApp() {
   app.use('/api/qr', qrRouter);
   app.use('/api/guidelines', guidelinesRouter);
   app.use('/api/ebmg', ebmgRouter);
+  app.use('/api/videos', videosRouter);
 
   app.use(errorHandler);
   return app;

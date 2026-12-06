@@ -104,7 +104,11 @@ const CONTACT = {
 };
 
 /** Company contact details, shown just above the closing band. */
-export function ContactDetails() {
+/**
+ * Address, email and phone. `compact` is the footer variant: smaller, and no page anchor id, so it
+ * can sit beside the full version on the home page without a duplicate id.
+ */
+export function ContactDetails({ compact = false }: { compact?: boolean }) {
   const c = useCopy(CONTACT);
   const items = [
     { label: c.address, value: c.addressValue, href: undefined },
@@ -113,17 +117,21 @@ export function ContactDetails() {
   ];
   return (
     <section
-      id="contact-details"
-      aria-labelledby="contact-details-title"
-      className="grid gap-10 rounded-3xl bg-slate-50 p-8 ring-1 ring-slate-200 sm:p-12 lg:grid-cols-3"
+      id={compact ? undefined : 'contact-details'}
+      aria-labelledby={compact ? undefined : 'contact-details-title'}
+      className={
+        compact
+          ? 'grid gap-6 rounded-2xl bg-slate-50 p-5 ring-1 ring-slate-200 sm:p-6 lg:grid-cols-3'
+          : 'grid gap-10 rounded-3xl bg-slate-50 p-8 ring-1 ring-slate-200 sm:p-12 lg:grid-cols-3'
+      }
     >
       <div>
         <p className="text-xs font-semibold uppercase tracking-widest text-brand-600">{c.eyebrow}</p>
-        <h2 id="contact-details-title" className="mt-2 text-3xl font-bold text-slate-900">
+        <h2 id={compact ? undefined : 'contact-details-title'} className={compact ? 'mt-1 text-xl font-bold text-slate-900' : 'mt-2 text-3xl font-bold text-slate-900'}>
           AORTAIQ
         </h2>
       </div>
-      <dl className="grid gap-6 sm:grid-cols-3 lg:col-span-2">
+      <dl className={compact ? 'grid gap-4 sm:grid-cols-3 lg:col-span-2' : 'grid gap-6 sm:grid-cols-3 lg:col-span-2'}>
         {items.map((item) => (
           <div key={item.label}>
             <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">{item.label}</dt>

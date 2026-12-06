@@ -1,45 +1,28 @@
-import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { BrandPhoto } from '../../../shared/components/BrandPhoto';
 import type { BrandImage } from '../../../shared/lib/media';
-import { PARTNERS } from '../../../shared/lib/partners';
 import { Reveal } from './Reveal';
 
 interface Service {
   title: string;
   body: string;
-  /** Descriptive photo shown on the card (not on the destination page). */
+  /** Descriptive photo shown on the card. */
   image: BrandImage;
-  /** Internal route, or an external URL that opens in a new tab. */
-  to: string;
-  external?: boolean;
 }
 
-const MEDBASE_URL = PARTNERS.find((p) => p.name === 'Medbase')?.href ?? 'https://www.medbase.fi';
-
-const BUTTON = 'inline-flex items-center rounded bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:opacity-90';
-
-/** The doctor's five services, shown on the homepage directly under the hero. */
+/**
+ * The doctor's five services, shown on the homepage directly under the hero. Informational only:
+ * every service is opened from the Portals page, not from these cards.
+ */
 export function DoctorServices() {
   const { t } = useTranslation();
 
   const services: Service[] = [
-    {
-      title: t('dashEPrescriptionTitle'),
-      body: t('dashEPrescriptionBody'),
-      image: 'eprescription',
-      to: '/prescriptions/new',
-    },
-    { title: t('dashEhrTitle'), body: t('dashEhrBody'), image: 'ehr', to: '/patients' },
-    { title: t('dashHealthIdTitle'), body: t('dashHealthIdBody'), image: 'health-id', to: '/patient-prescriptions' },
-    { title: t('dashEbmgTitle'), body: t('dashEbmgBody'), image: 'ebmg', to: '/guidelines' },
-    {
-      title: t('dashMedbaseTitle'),
-      body: t('dashMedbaseBody'),
-      image: 'medbase',
-      to: MEDBASE_URL,
-      external: true,
-    },
+    { title: t('dashEPrescriptionTitle'), body: t('dashEPrescriptionBody'), image: 'eprescription' },
+    { title: t('dashEhrTitle'), body: t('dashEhrBody'), image: 'ehr' },
+    { title: t('dashHealthIdTitle'), body: t('dashHealthIdBody'), image: 'health-id' },
+    { title: t('dashEbmgTitle'), body: t('dashEbmgBody'), image: 'ebmg' },
+    { title: t('dashMedbaseTitle'), body: t('dashMedbaseBody'), image: 'medbase' },
   ];
 
   return (
@@ -70,19 +53,6 @@ export function DoctorServices() {
                     {s.title}
                   </h3>
                   <p className="mt-2 leading-relaxed text-slate-600">{s.body}</p>
-                  <div className="mt-4">
-                    {s.external ? (
-                      <a href={s.to} target="_blank" rel="noopener noreferrer" className={BUTTON}>
-                        {t('dashOpen')}
-                        <span className="sr-only"> ({s.title})</span>
-                      </a>
-                    ) : (
-                      <Link to={s.to} className={BUTTON}>
-                        {t('dashOpen')}
-                        <span className="sr-only"> ({s.title})</span>
-                      </Link>
-                    )}
-                  </div>
                 </div>
               </div>
               {/* Small, inset photo: sized by the column, never full-bleed. */}

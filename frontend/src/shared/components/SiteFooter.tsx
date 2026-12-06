@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { CONTACT_EMAIL } from '@aorta-iq/shared';
 import { PARTNERS } from '../lib/partners';
+import { ContactForm } from '../../features/portal/components/ContactForm';
+import { ContactDetails } from '../../features/portal/components/AboutBands';
 
 /** Site-wide footer: identity, partners, contact summary, privacy link. Light background so partner logos stay visible. */
 export function SiteFooter() {
@@ -38,6 +40,10 @@ export function SiteFooter() {
             {t('footerPrivacy')}
           </Link>
         </div>
+      </div>
+      <div className="mx-auto max-w-6xl space-y-10 border-t px-4 py-12 sm:px-6">
+        <ContactDetails compact />
+        <ContactForm embedded />
       </div>
       <p className="border-t px-4 py-4 text-center text-xs text-slate-500">{t('footerCopyright')}</p>
     </footer>

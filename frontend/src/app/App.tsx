@@ -20,7 +20,6 @@ import PharmacistFulfillment from '../features/pharmacist/pages/PharmacistFulfil
 import AdminPanel from '../features/admin/pages/AdminPanel';
 import PatientDetail from '../features/patients/pages/PatientDetail';
 import QrVerifyPage from '../features/qr/pages/QrVerifyPage';
-import Guidelines from '../features/guidelines/pages/Guidelines';
 
 export default function App() {
   return (
@@ -95,22 +94,6 @@ export default function App() {
           element={
             <RequireRole roles={['doctor', 'admin']}>
               <PatientDetail />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/guidelines"
-          element={
-            <RequireRole roles={['doctor', 'admin']}>
-              <Guidelines />
-            </RequireRole>
-          }
-        />
-        <Route
-          path="/guidelines/:id"
-          element={
-            <RequireRole roles={['doctor', 'admin']}>
-              <Guidelines />
             </RequireRole>
           }
         />

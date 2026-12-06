@@ -7,4 +7,5 @@ export * from './patient';
 export * from './prescription';
 export * from './invite';
 export * from './library';
+export * from './pharmacistVideos';
 export * from './contact';

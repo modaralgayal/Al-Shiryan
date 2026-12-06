@@ -11,8 +11,11 @@ const inputClass = 'w-full rounded border px-3 py-2';
 
 const EMPTY: ContactMessage = { name: '', company: '', email: '', phone: '', message: '' };
 
-/** "Contact us" on the home page. Validated with the shared schema; posts to /api/contact. */
-export function ContactForm() {
+/**
+ * "Contact us" in the site footer. Validated with the shared schema; posts to /api/contact.
+ * `embedded` drops the section's own background so it sits inside the footer.
+ */
+export function ContactForm({ embedded = false }: { embedded?: boolean }) {
   const { t } = useTranslation();
   const [status, setStatus] = useState<Status>('idle');
   const {
@@ -37,7 +40,10 @@ export function ContactForm() {
   const errorText = (key?: string) => (key ? t(key) : undefined);
 
   return (
-    <section aria-labelledby="contact-title" className="rounded-3xl bg-slate-100 px-6 py-12 sm:px-10">
+    <section
+      aria-labelledby="contact-title"
+      className={embedded ? undefined : 'rounded-3xl bg-slate-100 px-6 py-12 sm:px-10'}
+    >
       <div className="grid gap-10 lg:grid-cols-5">
         <div className="lg:col-span-2">
           <h2 id="contact-title" className="text-2xl font-bold text-slate-900">
