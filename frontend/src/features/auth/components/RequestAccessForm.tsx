@@ -72,6 +72,11 @@ export function RequestAccessForm() {
             {t('contactCompany')}
           </label>
           <input id="access-company" className={inputClass} autoComplete="organization" {...register('company')} />
+          {errors.company && (
+            <p role="alert" className="mt-1 text-sm text-red-600">
+              {errorText(errors.company.message)}
+            </p>
+          )}
         </div>
 
         <div>

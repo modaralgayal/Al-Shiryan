@@ -15,12 +15,16 @@ import { ageFromDateOfBirth, PATIENT_CODE_ALPHABET } from '@aorta-iq/shared';
 // Patient ID Number
 // ---------------------------------------------------------------------------
 describe('Patient ID Number generator', () => {
-  it('produces PT- plus 12 characters from the unambiguous alphabet', () => {
+  it('produces IQ- plus 12 characters from the unambiguous alphabet', () => {
     for (let i = 0; i < 200; i++) {
       const code = makePatientCode();
-      expect(code).toMatch(/^PT-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{12}$/);
+      expect(code).toMatch(/^IQ-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{12}$/);
       expect(isPatientCode(code)).toBe(true);
     }
+  });
+
+  it('still accepts legacy PT- IDs issued before the IQ- prefix', () => {
+    expect(isPatientCode('PT-K7M2QXW9RT4H')).toBe(true);
   });
 
   it('never uses look-alike characters (0, O, 1, I, L)', () => {
@@ -40,6 +44,7 @@ describe('Patient ID Number generator', () => {
     expect(isPatientCode('pt-k7m2qxw9rt4h')).toBe(false); // wrong case
     expect(isPatientCode('PT-K7M2QXW9RT4')).toBe(false); // too short
     expect(isPatientCode('PT-K7M2QXW9RT40')).toBe(false); // 0 is not in the alphabet
+    expect(isPatientCode('XX-K7M2QXW9RT4H')).toBe(false); // unknown prefix
   });
 });
 

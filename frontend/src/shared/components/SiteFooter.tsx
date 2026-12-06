@@ -1,20 +1,18 @@
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { CONTACT_EMAIL } from '@aorta-iq/shared';
 import { PARTNERS } from '../lib/partners';
 import { ContactForm } from '../../features/portal/components/ContactForm';
-import { ContactDetails } from '../../features/portal/components/AboutBands';
+import { FooterContactLines } from '../../features/portal/components/AboutBands';
 
 /**
- * Site-wide footer. Order: contact details and the contact form first, then the identity,
- * partners and privacy row, then the copyright line. Light background so partner logos stay visible.
+ * Site-wide footer. Order: the contact form first, then the identity, partners and contact column
+ * (address, email, phone as plain lines), then the copyright line. Light background so partner logos stay visible.
  */
 export function SiteFooter() {
   const { t } = useTranslation();
   return (
     <footer className="border-t bg-white">
       <div className="mx-auto max-w-6xl space-y-10 px-4 py-12 sm:px-6">
-        <ContactDetails compact />
         <ContactForm embedded />
       </div>
 
@@ -41,9 +39,7 @@ export function SiteFooter() {
 
         <div>
           <h2 className="text-sm font-semibold text-slate-900">{t('footerContact')}</h2>
-          <a href={`mailto:${CONTACT_EMAIL}`} dir="ltr" className="mt-3 block text-sm text-brand-700 underline">
-            {CONTACT_EMAIL}
-          </a>
+          <FooterContactLines />
           <Link to="/privacy-statement" className="mt-3 block text-sm text-brand-700 underline">
             {t('footerPrivacy')}
           </Link>

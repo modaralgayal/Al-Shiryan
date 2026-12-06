@@ -111,14 +111,6 @@ export default function PatientSearch() {
                 {selected.patientId} · {selected.age} · {selected.gender}
               </p>
             </div>
-            {!isAdmin && (
-              <button
-                onClick={() => navigate(`/prescriptions/new?patient=${selected.id}`)}
-                className="rounded bg-brand-700 px-3 py-2 text-white"
-              >
-                + {t('newPrescription')}
-              </button>
-            )}
           </div>
 
           <h3 className="mb-2 mt-5 text-sm font-semibold uppercase tracking-wide text-slate-400">

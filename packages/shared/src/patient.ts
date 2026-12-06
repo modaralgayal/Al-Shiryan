@@ -3,15 +3,20 @@ import { genderSchema } from './enums';
 
 // ---------------------------------------------------------------------------
 // Patient ID Number (system-generated, the ONLY patient identifier).
-// "PT-" + 12 characters from an unambiguous alphabet (no 0/O, 1/I/L).
+// "IQ-" + 12 characters from an unambiguous alphabet (no 0/O, 1/I/L).
 // 31^12 ≈ 7.9e17 combinations: long and random enough to avoid overlaps.
+// Older records use the "PT-" prefix. They stay valid; only new IDs use "IQ-".
 // ---------------------------------------------------------------------------
-export const PATIENT_CODE_PREFIX = 'PT-';
+export const PATIENT_CODE_PREFIX = 'IQ-';
+export const LEGACY_PATIENT_CODE_PREFIX = 'PT-';
 export const PATIENT_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const PATIENT_CODE_BODY_LENGTH = 12;
 export const patientCodeSchema = z
   .string()
-  .regex(new RegExp(`^PT-[${PATIENT_CODE_ALPHABET}]{${PATIENT_CODE_BODY_LENGTH}}$`), 'invalid_patient_id');
+  .regex(
+    new RegExp(`^(IQ|PT)-[${PATIENT_CODE_ALPHABET}]{${PATIENT_CODE_BODY_LENGTH}}$`),
+    'invalid_patient_id',
+  );
 
 /** ISO calendar date (YYYY-MM-DD) that is also a real date. */
 export const isoDateSchema = z
