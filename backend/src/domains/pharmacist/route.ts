@@ -4,7 +4,7 @@ import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../auth/rbac';
 import { validateBody } from '../../middleware/validate';
 import { audit } from '../../services/auditLog';
-import { dispenseInputSchema, fulfillableQuerySchema } from '@aorta-iq/shared';
+import { dispenseInputSchema, fulfillableQuerySchema, type DispenseInput } from '@aorta-iq/shared';
 import { dispense } from './service';
 import { listFulfillablePrescriptions } from '../prescriptions/service';
 
@@ -31,13 +31,13 @@ pharmacistRouter.get('/prescriptions', asyncRoute(async (req, res) => {
   res.json({ prescriptions: rxs });
 }));
 
-// Partial dispense. Pharmacist identity (name + ID) is the authenticated user, not the body.
+// Partial dispense. The pharmacist name, ID and pharmacy are entered for this dispense (body).
 pharmacistRouter.post(
   '/prescriptions/:id/dispense',
   validateBody(dispenseInputSchema),
   asyncRoute(async (req, res) => {
-    const { itemIds } = req.body as { itemIds: string[] };
-    const result = await dispense(req.user!.id, req.params.id!, itemIds);
+    const body = req.body as DispenseInput;
+    const result = await dispense(req.user!.id, req.params.id!, body.itemIds, body);
     res.json({ status: result.status });
   }),
 );

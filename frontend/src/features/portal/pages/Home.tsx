@@ -23,7 +23,7 @@ export default function Home() {
 
       {user?.role === 'pharmacist' && <PharmacistPortalIntro />}
 
-      {user?.role === 'pharmacist' && <PharmacistTips />}
+      <PharmacistTips />
 
       {user?.role === 'doctor' && <DoctorServices />}
 

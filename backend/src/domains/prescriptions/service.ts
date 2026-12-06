@@ -2,9 +2,11 @@ import { db } from '../../db/client';
 import { prescriptions, prescriptionItems, drugs, users, patients, pharmacistDispenses } from '../../db/schema';
 import { eq, and, isNull, desc, inArray, or, sql } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
+import { createPatient } from '../patients/service';
 import {
   ageFromDateOfBirth,
   displayDrugName,
+  patientCreateSchema,
   type PrescriptionCreate,
   type PrescriptionRevise,
   type Prescription,
@@ -115,6 +117,34 @@ async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
  * source of truth (the server re-derives them; the client cannot override them). Age and
  * weight are entered on the prescription itself.
  */
+/**
+ * Returns the EHR patient this prescription belongs to. A linked ID is used as is. A typed Patient
+ * ID Number must match an existing record. With no ID, the form's details create a new record.
+ */
+async function ensurePatientRecord(input: PrescriptionCreate, doctorId: string): Promise<string> {
+  if (input.patientId) return input.patientId;
+  const code = input.patientCode?.trim();
+  if (code) {
+    const [pt] = await db
+      .select({ id: patients.id })
+      .from(patients)
+      .where(and(eq(patients.patientId, code), isNull(patients.deletedAt)))
+      .limit(1);
+    if (!pt) throw Object.assign(new Error('unknown_patient_code'), { statusCode: 400 });
+    return pt.id;
+  }
+  const created = await createPatient(
+    patientCreateSchema.parse({
+      name: input.patientName,
+      dateOfBirth: input.patientDateOfBirth,
+      gender: input.patientGender,
+      contactNumber: input.patientContactNumber,
+    }),
+    doctorId,
+  );
+  return created.id;
+}
+
 async function resolvePatientSnapshot(input: PrescriptionCreate) {
   const base = {
     patientId: null as string | null,
@@ -161,7 +191,9 @@ export async function createPrescription(input: PrescriptionCreate, doctorId: st
   if (!drugsAccountedFor(found, ids)) {
     throw Object.assign(new Error('unknown_drug'), { statusCode: 400 });
   }
-  const snapshot = await resolvePatientSnapshot(input);
+  // Every prescription is tied to an EHR record: linked by ID / code, or created from the form.
+  const patientId = await ensurePatientRecord(input, doctorId);
+  const snapshot = await resolvePatientSnapshot({ ...input, patientId });
   // Re-derive the prescriber's identity from the authenticated user so the
   // "signature" can never be spoofed from the client body.
   const [doc] = await db
@@ -313,6 +345,8 @@ export async function deletePrescription(id: string, actorId: string): Promise<D
 export async function revisePrescription(originalId: string, input: PrescriptionRevise, doctorId: string) {
   const original = await getPrescriptionRow(originalId);
   if (!original) return null;
+  // The original was issued with every patient field filled in (required since the form change),
+  // so copying them here is safe. Legacy rows that predate the rule are copied as stored.
   const created = await createPrescription(
     {
       ...input,
@@ -324,7 +358,7 @@ export async function revisePrescription(originalId: string, input: Prescription
       patientAge: original.patientAge ?? undefined,
       patientGender: (original.patientGender as PrescriptionCreate['patientGender']) ?? undefined,
       patientWeightKg: original.patientWeightKg == null ? undefined : Number(original.patientWeightKg),
-    },
+    } as PrescriptionCreate,
     doctorId,
   );
   await db.update(prescriptions).set({ status: 'cancelled' }).where(eq(prescriptions.id, originalId));

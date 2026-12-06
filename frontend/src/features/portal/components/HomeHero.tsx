@@ -6,7 +6,7 @@ import { useAuth } from '../../../shared/lib/useAuth';
 
 const POSTER = '/media/hero-poster.webp';
 /** Candidate clips, in play order. Missing files are skipped when the page loads. */
-const CANDIDATES = ['/media/hero-1.mp4', '/media/hero-2.mp4'];
+const CANDIDATES = ['/media/newhero1.mp4', '/media/newhero2.mp4'];
 
 /** Doctors and pharmacists see a fixed photo for their role instead of the video. */
 const STAFF_PHOTO: Partial<Record<string, BrandImage>> = {

@@ -21,6 +21,7 @@ import AdminPanel from '../features/admin/pages/AdminPanel';
 import AccessRequests from '../features/admin/pages/AccessRequests';
 import PatientDetail from '../features/patients/pages/PatientDetail';
 import QrVerifyPage from '../features/qr/pages/QrVerifyPage';
+import SharedPrescriptionPage from '../features/rx/pages/SharedPrescriptionPage';
 
 export default function App() {
   return (
@@ -108,6 +109,7 @@ export default function App() {
         />
         {/* Public: opened by the patient's phone after scanning the doctor's QR code. */}
         <Route path="/qr/:token" element={<QrVerifyPage />} />
+        <Route path="/rx/:token" element={<SharedPrescriptionPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

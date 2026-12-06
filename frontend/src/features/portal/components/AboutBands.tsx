@@ -104,9 +104,38 @@ const CONTACT = {
 };
 
 /** Company contact details, shown just above the closing band. */
+/** Plain-text contact lines for the site footer. No card, no heading: the footer supplies the heading. */
+export function FooterContactLines() {
+  const c = useCopy(CONTACT);
+  return (
+    <dl className="mt-3 space-y-3 text-sm">
+      <div>
+        <dt className="sr-only">{c.address}</dt>
+        <dd className="text-slate-700">{c.addressValue}</dd>
+      </div>
+      <div>
+        <dt className="sr-only">{c.email}</dt>
+        <dd>
+          <a href="mailto:aortaiq@aortaiq.com" dir="ltr" className="text-brand-700 underline">
+            aortaiq@aortaiq.com
+          </a>
+        </dd>
+      </div>
+      <div>
+        <dt className="sr-only">{c.phone}</dt>
+        <dd>
+          <a href="tel:+9647869976989" dir="ltr" className="text-brand-700 underline">
+            +9647869976989
+          </a>
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 /**
- * Address, email and phone. `compact` is the footer variant: smaller, and no page anchor id, so it
- * can sit beside the full version on the home page without a duplicate id.
+ * Address, email and phone as a card. `compact` is the footer variant: smaller, and no page anchor id,
+ * so it can sit beside the full version on the home page without a duplicate id.
  */
 export function ContactDetails({ compact = false }: { compact?: boolean }) {
   const c = useCopy(CONTACT);

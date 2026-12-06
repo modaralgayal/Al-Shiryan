@@ -16,6 +16,11 @@ function Info({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+type Signature = { pharmacistName: string; pharmacistLicenseId: string; pharmacyName: string };
+const EMPTY_SIG: Signature = { pharmacistName: '', pharmacistLicenseId: '', pharmacyName: '' };
+
+const sigInputClass = 'w-full rounded border px-2 py-1 text-sm';
+
 export default function PharmacistFulfillment() {
   const { t } = useTranslation();
   const { user } = useAuth();
@@ -42,10 +47,26 @@ export default function PharmacistFulfillment() {
       ),
   });
 
-  // The dispenser is the authenticated pharmacist; the server records their name and ID.
+  // Dispensing signature, entered per prescription. Required before any item can be dispensed.
+  const [signature, setSignature] = useState<Record<string, Signature>>({});
+  const setSig = (rxId: string, field: keyof Signature, value: string) =>
+    setSignature((s) => ({ ...s, [rxId]: { ...EMPTY_SIG, ...s[rxId], [field]: value } }));
+
+  // The server enforces the same minimum lengths (dispenseInputSchema).
+  const sigValid = (sig: Signature | undefined) =>
+    !!sig &&
+    sig.pharmacistName.trim().length >= 2 &&
+    sig.pharmacistLicenseId.trim().length >= 3 &&
+    sig.pharmacyName.trim().length >= 2;
+
   const dispense = useMutation({
-    mutationFn: (vars: { id: string; itemIds: string[] }) =>
-      api.post(`/api/pharmacist/prescriptions/${vars.id}/dispense`, { itemIds: vars.itemIds }),
+    mutationFn: (vars: { id: string; itemIds: string[]; signature: Signature }) =>
+      api.post(`/api/pharmacist/prescriptions/${vars.id}/dispense`, {
+        itemIds: vars.itemIds,
+        pharmacistName: vars.signature.pharmacistName.trim(),
+        pharmacistLicenseId: vars.signature.pharmacistLicenseId.trim(),
+        pharmacyName: vars.signature.pharmacyName.trim(),
+      }),
     onSuccess: () => {
       setSelected({});
       qc.invalidateQueries({ queryKey: ['fulfill'] });
@@ -140,9 +161,49 @@ export default function PharmacistFulfillment() {
                 ))}
               </ul>
 
+              <fieldset className="grid gap-3 rounded border border-dashed p-3 sm:grid-cols-3">
+                <legend className="px-1 text-xs text-slate-500">{t('dispenseSignatureTitle')}</legend>
+                <label className="block text-sm">
+                  <span className="mb-1 block text-slate-600">{t('pharmacistFullName')} *</span>
+                  <input
+                    className={sigInputClass}
+                    value={signature[rx.id]?.pharmacistName ?? ''}
+                    onChange={(e) => setSig(rx.id, 'pharmacistName', e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="mb-1 block text-slate-600">{t('pharmacistIdEntry')} *</span>
+                  <input
+                    dir="ltr"
+                    className={sigInputClass}
+                    value={signature[rx.id]?.pharmacistLicenseId ?? ''}
+                    onChange={(e) => setSig(rx.id, 'pharmacistLicenseId', e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                <label className="block text-sm">
+                  <span className="mb-1 block text-slate-600">{t('pharmacyName')} *</span>
+                  <input
+                    className={sigInputClass}
+                    value={signature[rx.id]?.pharmacyName ?? ''}
+                    onChange={(e) => setSig(rx.id, 'pharmacyName', e.target.value)}
+                    autoComplete="off"
+                  />
+                </label>
+                {!sigValid(signature[rx.id]) && chosen.length > 0 && (
+                  <p className="text-xs text-amber-700 sm:col-span-3">{t('dispenseSignatureRequired')}</p>
+                )}
+              </fieldset>
               <button
-                disabled={chosen.length === 0 || dispense.isPending}
-                onClick={() => dispense.mutate({ id: rx.id, itemIds: chosen.map((c) => c.id) })}
+                disabled={chosen.length === 0 || !sigValid(signature[rx.id]) || dispense.isPending}
+                onClick={() =>
+                  dispense.mutate({
+                    id: rx.id,
+                    itemIds: chosen.map((c) => c.id),
+                    signature: signature[rx.id] ?? EMPTY_SIG,
+                  })
+                }
                 className="rounded bg-brand-700 px-3 py-1 text-sm text-white disabled:opacity-50"
               >
                 {t('dispenseSelected')} ({chosen.length})

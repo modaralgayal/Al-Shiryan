@@ -23,6 +23,9 @@ export type ContactMessage = z.infer<typeof contactMessageSchema>;
 /** "Request access" form on the login page: asks for an invite link to create an account. */
 export const accessRequestSchema = z.object({
   ...contactFields,
+  // Company and phone are required here: the team needs both to verify a requester.
+  company: z.string().trim().min(2, 'company_required').max(160),
+  phone: z.string().trim().regex(/^[+0-9 ()-]{6,25}$/, 'invalid_phone'),
   role: z.enum(['doctor', 'pharmacist'], { errorMap: () => ({ message: 'role_required' }) }),
   professionalId: z.string().trim().min(3, 'professional_id_required').max(60),
   message: z.string().trim().max(2000).optional().or(z.literal('')),

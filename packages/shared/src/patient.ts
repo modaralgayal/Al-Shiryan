@@ -3,15 +3,20 @@ import { genderSchema } from './enums';
 
 // ---------------------------------------------------------------------------
 // Patient ID Number (system-generated, the ONLY patient identifier).
-// "PT-" + 12 characters from an unambiguous alphabet (no 0/O, 1/I/L).
+// "IQ-" + 12 characters from an unambiguous alphabet (no 0/O, 1/I/L).
 // 31^12 ≈ 7.9e17 combinations: long and random enough to avoid overlaps.
+// Older records use the "PT-" prefix. They stay valid; only new IDs use "IQ-".
 // ---------------------------------------------------------------------------
-export const PATIENT_CODE_PREFIX = 'PT-';
+export const PATIENT_CODE_PREFIX = 'IQ-';
+export const LEGACY_PATIENT_CODE_PREFIX = 'PT-';
 export const PATIENT_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const PATIENT_CODE_BODY_LENGTH = 12;
 export const patientCodeSchema = z
   .string()
-  .regex(new RegExp(`^PT-[${PATIENT_CODE_ALPHABET}]{${PATIENT_CODE_BODY_LENGTH}}$`), 'invalid_patient_id');
+  .regex(
+    new RegExp(`^(IQ|PT)-[${PATIENT_CODE_ALPHABET}]{${PATIENT_CODE_BODY_LENGTH}}$`),
+    'invalid_patient_id',
+  );
 
 /** ISO calendar date (YYYY-MM-DD) that is also a real date. */
 export const isoDateSchema = z
@@ -37,7 +42,14 @@ const medicalHistorySchema = z.object({
   chronicDiseases: z.string().max(2000).optional(),
   previousDiseases: z.string().max(2000).optional(),
   surgeries: z.string().max(2000).optional(),
+  // Set by the server each time the card is saved (never trusted from the client).
+  savedAt: z.string().optional(),
+  // Set by the server when the card first gets content. Starts the 24-hour edit window.
+  recordedAt: z.string().optional(),
 });
+
+/** Medical history and visits can be corrected for this long after they were first saved. Enforced by the server. */
+export const ENCOUNTER_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // 3. Medical Encounters — visit date, symptoms, vital signs, diagnosis,
@@ -53,6 +65,11 @@ const vitalSignsSchema = z.object({
 });
 
 const encounterSchema = z.object({
+  // Hospital / clinic / pharmacy where the visit happened. Required on save (server and form);
+  // optional in storage so entries saved before this field existed still load.
+  facilityName: z.string().trim().max(160).optional(),
+  // Set by the server when the visit is first saved. Starts the 24-hour edit window.
+  recordedAt: z.string().optional(),
   visitDate: isoDateSchema,
   symptoms: z.string().max(2000).optional(),
   vitalSigns: vitalSignsSchema.optional(),
@@ -90,6 +107,7 @@ const currentMedicationSchema = z.object({
 //    Files live in Cloudflare R2 (referenced by key). Structured fields are kept.
 // ---------------------------------------------------------------------------
 const labTestSchema = z.object({
+  facilityName: z.string().trim().max(160).optional(),
   testName: z.string().trim().min(1).max(200),
   result: z.string().max(500).optional(),
   value: z.number().optional(),
@@ -99,6 +117,7 @@ const labTestSchema = z.object({
 });
 
 const radiologySchema = z.object({
+  facilityName: z.string().trim().max(160).optional(),
   modality: z.enum(['xray', 'ct', 'mri', 'ultrasound', 'other']),
   bodyPart: z.string().max(200).optional(),
   report: z.string().max(5000).optional(),

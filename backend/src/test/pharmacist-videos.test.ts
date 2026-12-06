@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   PHARMACIST_VIDEOS,
-  PHARMACIST_VIDEO_ROLES,
+  
   findPharmacistVideo,
   pharmacistVideoKey,
 } from '@aorta-iq/shared';
@@ -27,7 +27,7 @@ describe('pharmacist tip videos', () => {
     expect(findPharmacistVideo('videos/tip-1.mp4')).toBeUndefined();
   });
 
-  it('is limited to pharmacists and admins', () => {
-    expect([...PHARMACIST_VIDEO_ROLES].sort()).toEqual(['admin', 'pharmacist']);
+  it('is public: the tips are shown on the public site, with no role check', () => {
+    expect(PHARMACIST_VIDEOS.length).toBeGreaterThan(0);
   });
 });

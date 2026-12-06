@@ -12,11 +12,24 @@ interface TipVideo {
 }
 
 const COPY = {
-  en: { heading: 'Pharmacist’s tips', error: 'The videos could not be loaded. Please refresh the page.' },
-  ar: { heading: 'نصائح للصيادلة', error: 'تعذر تحميل المقاطع. يرجى تحديث الصفحة.' },
+  en: {
+    heading: 'Pharmacist’s tips',
+    hint: 'Short videos for pharmacists. Select to expand.',
+    error: 'The videos could not be loaded. Please refresh the page.',
+    empty: 'No videos yet.',
+  },
+  ar: {
+    heading: 'نصائح للصيادلة',
+    hint: 'مقاطع قصيرة للصيادلة. اضغط للعرض.',
+    error: 'تعذر تحميل المقاطع. يرجى تحديث الصفحة.',
+    empty: 'لا توجد مقاطع بعد.',
+  },
 };
 
-/** Pharmacist's tips: short videos served through the API as private, signed links. */
+/**
+ * Pharmacist's tips: short portrait (9:16) videos, served through the API as signed links.
+ * Public: visible to everyone, with or without an account. Collapsed by default.
+ */
 export function PharmacistTips() {
   const copy = useCopy(COPY);
   const { i18n } = useTranslation();
@@ -31,42 +44,61 @@ export function PharmacistTips() {
 
   return (
     <Reveal>
-      <section aria-labelledby="pharmacist-tips-title" className="space-y-6">
-        <h2 id="pharmacist-tips-title" className="text-2xl font-bold text-slate-900">
-          {copy.heading}
-        </h2>
+      <section aria-labelledby="pharmacist-tips-title" className="space-y-4">
+        <details className="group rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-600">
+            <span>
+              <span role="heading" aria-level={2} id="pharmacist-tips-title" className="block text-xl font-bold text-slate-900">
+                {copy.heading}
+              </span>
+              <span className="mt-1 block text-sm text-slate-500">{copy.hint}</span>
+            </span>
+            <span
+              aria-hidden="true"
+              className="shrink-0 text-2xl leading-none text-brand-700 transition-transform group-open:rotate-45"
+            >
+              +
+            </span>
+          </summary>
 
-        {isError && (
-          <p role="alert" className="text-sm text-red-600">
-            {copy.error}
-          </p>
-        )}
+          <div className="mt-6">
+            {isError && (
+              <p role="alert" className="text-sm text-red-600">
+                {copy.error}
+              </p>
+            )}
 
-        {!isError && (
-          <ul className="grid gap-6 sm:grid-cols-2">
-            {isPending &&
-              [0, 1, 2, 3, 4].map((i) => (
-                <li key={i} className="aspect-video animate-pulse rounded-2xl bg-slate-200" aria-hidden="true" />
-              ))}
-            {data?.videos.map((v) => (
-              <li key={v.id} className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200">
-                {/* preload="metadata": fetches only the header, so the first frame shows
-                    without downloading the whole video. */}
-                <video
-                  controls
-                  preload="metadata"
-                  playsInline
-                  src={v.url}
-                  aria-label={isAr ? v.title.ar : v.title.en}
-                  className="aspect-video w-full rounded-xl bg-black"
-                />
-                <h3 className="text-sm font-semibold leading-relaxed text-slate-900" dir={isAr ? 'rtl' : 'ltr'}>
-                  {isAr ? v.title.ar : v.title.en}
-                </h3>
-              </li>
-            ))}
-          </ul>
-        )}
+            {!isError && (
+              <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+                {isPending &&
+                  [0, 1, 2, 3].map((i) => (
+                    <li key={i} className="aspect-[9/16] animate-pulse rounded-2xl bg-slate-200" aria-hidden="true" />
+                  ))}
+                {data?.videos.map((v) => (
+                  <li key={v.id} className="flex min-w-0 flex-col gap-2">
+                    <h3 className="text-sm font-semibold leading-relaxed text-slate-900" dir={isAr ? 'rtl' : 'ltr'}>
+                      {isAr ? v.title.ar : v.title.en}
+                    </h3>
+                    {/* 9:16 frame. object-cover crops any other ratio to fill it without distortion. */}
+                    <div className="aspect-[9/16] overflow-hidden rounded-2xl bg-black">
+                      <video
+                        controls
+                        preload="metadata"
+                        playsInline
+                        src={v.url}
+                        aria-label={isAr ? v.title.ar : v.title.en}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!isPending && !isError && data?.videos.length === 0 && (
+              <p className="text-sm text-slate-500">{copy.empty}</p>
+            )}
+          </div>
+        </details>
       </section>
     </Reveal>
   );
