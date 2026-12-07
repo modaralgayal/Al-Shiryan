@@ -241,6 +241,12 @@ export default function PrescriptionWriter() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['patient', patientId] }),
   });
 
+  // Gender changed on a linked record: saved to the patient record, like date of birth.
+  const genderSave = useMutation({
+    mutationFn: (gender: string) => api.patch(`/api/patients/${patientId}`, { gender }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['patient', patientId] }),
+  });
+
   const create = useMutation({
     mutationFn: (body: unknown) => {
       if (isRevise && reviseParam) {
@@ -481,8 +487,11 @@ export default function PrescriptionWriter() {
         <Field label={t('gender')} required error={miss(patient.patientGender)} errorText={req}>
           <select
             value={patient.patientGender}
-            disabled={linked}
-            onChange={(e) => updatePatient({ patientGender: e.target.value })}
+            onChange={(e) => {
+              const gender = e.target.value;
+              updatePatient({ patientGender: gender });
+              if (linked && gender && gender !== record?.gender) genderSave.mutate(gender);
+            }}
             className={inputCls}
           >
             <option value="">—</option>
@@ -507,6 +516,8 @@ export default function PrescriptionWriter() {
 
       {linked && dobSave.isSuccess && <p className="mt-4 text-sm text-green-700">{t('rxForm.dobSaved')}</p>}
       {linked && dobSave.isError && <p className="mt-4 text-sm text-red-600">{t('saveFailed')}</p>}
+      {linked && genderSave.isSuccess && <p className="mt-4 text-sm text-green-700">{t('rxForm.genderSaved')}</p>}
+      {linked && genderSave.isError && <p className="mt-4 text-sm text-red-600">{t('saveFailed')}</p>}
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <button

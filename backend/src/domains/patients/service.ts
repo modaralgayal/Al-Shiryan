@@ -152,9 +152,9 @@ function canonical(value: unknown): string {
   });
 }
 
-/** Server-owned timestamps are ignored when deciding whether an entry was changed. */
+/** Server-owned fields are ignored when deciding whether an entry was changed. */
 function withoutServerFields(entry: Record<string, unknown>): Record<string, unknown> {
-  const { recordedAt: _recordedAt, ...rest } = entry;
+  const { recordedAt: _recordedAt, recordedBy: _recordedBy, ...rest } = entry;
   return rest;
 }
 
@@ -183,6 +183,39 @@ function requireFacility(section: string, incoming: Record<string, unknown>[], p
   });
 }
 
+/**
+ * Stamps a list of EHR entries. A new entry is stamped now. An existing entry keeps its original
+ * stamps whatever the client sent. A changed entry is refused once its 24-hour window has closed
+ * (entries saved before stamps existed are treated as closed). Visits also need the same author.
+ */
+function stampEntries(
+  section: string,
+  incoming: Record<string, unknown>[],
+  prior: Record<string, unknown>[],
+  opts: { nowIso: string; now: Date; actorId: string; authorOnly?: boolean },
+): Record<string, unknown>[] {
+  return incoming.map((entry, i) => {
+    const body = withoutServerFields(entry);
+    const old = prior[i];
+    if (!old) {
+      return { ...body, recordedAt: opts.nowIso, ...(opts.authorOnly ? { recordedBy: opts.actorId } : {}) };
+    }
+    const changed = canonical(body) !== canonical(withoutServerFields(old));
+    // Entries saved before stamps existed have no window and no author, so they stay open.
+    // TEMPORARY (pre-launch data clean-up): remove this exception before go-live.
+    const legacy = typeof old.recordedAt !== 'string';
+    if (changed && !legacy && !editWindowOpen(old.recordedAt as string, opts.now)) conflict('edit_window_closed');
+    if (changed && opts.authorOnly && typeof old.recordedBy === 'string' && old.recordedBy !== opts.actorId) {
+      conflict('not_entry_author');
+    }
+    return {
+      ...body,
+      recordedAt: old.recordedAt,
+      ...(typeof old.recordedBy === 'string' ? { recordedBy: old.recordedBy } : {}),
+    };
+  });
+}
+
 export async function updatePatient(id: string, input: PatientUpdate, actorId: string): Promise<Patient | null> {
   const existing = await getPatientRow(id);
   if (!existing) return null;
@@ -196,24 +229,32 @@ export async function updatePatient(id: string, input: PatientUpdate, actorId: s
   const nowIso = now.toISOString();
   const merged: Record<string, unknown> = { ...before, ...extractSections(input) };
 
-  // Visits: a new visit is stamped now. An existing visit keeps its original stamp (the client's
-  // value is ignored) and can only change while its 24-hour window is open.
+  // Visits: a new visit is stamped now with the saving doctor. An existing visit keeps its original
+  // stamps (client values are ignored). Only its author can change it, and only within the window.
   if (Array.isArray(input.encounters)) {
     const prior = before.encounters as unknown as Record<string, unknown>[];
     requireFacility('encounter', input.encounters as unknown as Record<string, unknown>[], prior);
-    merged.encounters = input.encounters.map((entry, i) => {
-      const old = before.encounters[i];
-      if (!old) return { ...withoutServerFields(entry as Record<string, unknown>), recordedAt: nowIso };
-      const changed = canonical(withoutServerFields(entry as Record<string, unknown>)) !== canonical(withoutServerFields(old as unknown as Record<string, unknown>));
-      if (changed && !editWindowOpen(old.recordedAt, now)) conflict('edit_window_closed');
-      return { ...withoutServerFields(entry as Record<string, unknown>), recordedAt: old.recordedAt };
-    });
+    merged.encounters = stampEntries(
+      'encounter',
+      input.encounters as unknown as Record<string, unknown>[],
+      prior,
+      { nowIso, now, actorId, authorOnly: true },
+    );
   }
+  // Other EHR entries: same 24-hour window, any doctor who may write to the patient record.
   if (Array.isArray(input.labTests)) {
     requireFacility('lab', input.labTests as unknown as Record<string, unknown>[], before.labTests as unknown as Record<string, unknown>[]);
+    merged.labTests = stampEntries('lab', input.labTests as unknown as Record<string, unknown>[], before.labTests as unknown as Record<string, unknown>[], { nowIso, now, actorId });
   }
   if (Array.isArray(input.radiology)) {
     requireFacility('radiology', input.radiology as unknown as Record<string, unknown>[], before.radiology as unknown as Record<string, unknown>[]);
+    merged.radiology = stampEntries('radiology', input.radiology as unknown as Record<string, unknown>[], before.radiology as unknown as Record<string, unknown>[], { nowIso, now, actorId });
+  }
+  if (Array.isArray(input.allergies)) {
+    merged.allergies = stampEntries('allergy', input.allergies as unknown as Record<string, unknown>[], before.allergies as unknown as Record<string, unknown>[], { nowIso, now, actorId });
+  }
+  if (Array.isArray(input.currentMedications)) {
+    merged.currentMedications = stampEntries('medication', input.currentMedications as unknown as Record<string, unknown>[], before.currentMedications as unknown as Record<string, unknown>[], { nowIso, now, actorId });
   }
 
   // Medical history is one card. Its first save with content starts the 24-hour edit window;
@@ -236,10 +277,9 @@ export async function updatePatient(id: string, input: PatientUpdate, actorId: s
     } else if (!priorHasContent) {
       // First time anything is written to the card.
       recordedAt = changed ? nowIso : undefined;
-    } else if (changed) {
-      // Legacy content saved before timestamps existed: locked, like legacy visits.
-      conflict('edit_window_closed');
     }
+    // Legacy content saved before timestamps existed stays editable.
+    // TEMPORARY (pre-launch data clean-up): remove this exception before go-live.
     merged.medicalHistory = {
       ...incoming,
       savedAt: changed ? nowIso : (typeof prior.savedAt === 'string' ? prior.savedAt : nowIso),

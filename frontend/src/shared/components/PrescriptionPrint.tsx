@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { Prescription } from '@aorta-iq/shared';
 import { api } from '../lib/api';
+import { QrLanguageGenerate, type QrLang } from './QrLanguageGenerate';
 
 /**
  * Printable electronic prescription. Two separate templates: English and Arabic.
@@ -128,9 +130,7 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
       dir={rtl ? 'rtl' : 'ltr'}
       lang={rtl ? 'ar' : 'en'}
     >
-      <h1 className="text-center text-2xl font-bold">{L.title}</h1>
-      <p className="text-center text-sm">{L.brand}</p>
-      <hr className="my-3" />
+      {/* No title or brand in the header: the printout is identified by its prescription ID. */}
 
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div>
@@ -219,11 +219,6 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
             <p>
               <strong>{L.pharmacistSignature}:</strong> {pharmacist.name}
             </p>
-            {pharmacist.id && (
-              <p>
-                <strong>{L.pharmacistId}:</strong> {pharmacist.id}
-              </p>
-            )}
             {pharmacist.date && (
               <p>
                 <strong>{L.dispensedOn}:</strong> {pharmacist.date}
@@ -244,16 +239,28 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
  */
 function ShareQr({ id }: { id: string }) {
   const { t } = useTranslation();
+  // Nothing is generated until the doctor picks the language the QR code opens in.
+  const [lang, setLang] = useState<QrLang | null>(null);
   const share = useQuery({
-    queryKey: ['rx-share', id],
-    queryFn: () => api.post<{ url: string; qrDataUrl: string; expiresAt: string }>(`/api/rx/prescriptions/${id}/share`),
-    // One link per prescription per session; the server token lasts 30 days.
+    queryKey: ['rx-share', id, lang],
+    enabled: lang !== null,
+    queryFn: () =>
+      api.post<{ url: string; qrDataUrl: string; expiresAt: string }>(`/api/rx/prescriptions/${id}/share`, { lang }),
+    // One link per prescription and language per session; the server token lasts 30 days.
     staleTime: Infinity,
     retry: false,
   });
-  if (share.isPending) return <p className="mt-6 text-xs">{t('rxSharePreparing')}</p>;
-  if (share.isError) return <p className="mt-6 text-xs text-red-600">{t('rxShareFailed')}</p>;
+  const picker = (
+    <div className="mt-6 border-t pt-4 print:hidden">
+      <QrLanguageGenerate pending={share.isFetching} onGenerate={setLang} label={t('rxShareGenerate')} />
+    </div>
+  );
+  if (lang === null) return picker;
+  if (share.isPending) return <>{picker}<p className="mt-4 text-xs">{t('rxSharePreparing')}</p></>;
+  if (share.isError) return <>{picker}<p className="mt-4 text-xs text-red-600">{t('rxShareFailed')}</p></>;
   return (
+    <>
+    {picker}
     <figure className="mt-6 flex items-center gap-4 border-t pt-4">
       <img src={share.data.qrDataUrl} alt={t('rxShareQrAlt')} className="h-32 w-32" />
       <figcaption className="text-xs">
@@ -263,6 +270,7 @@ function ShareQr({ id }: { id: string }) {
         </p>
       </figcaption>
     </figure>
+    </>
   );
 }
 

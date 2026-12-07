@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../auth/rbac';
 import { createPrescriptionQrAccess, createQrAccess, getQrSummary } from './service';
-import { QR_TOKEN_PATTERN } from './tokens';
+import { QR_TOKEN_PATTERN, qrLang } from './tokens';
 
 export const qrRouter = Router();
 
@@ -23,8 +23,8 @@ function clientOrigin(): string {
 }
 
 /** The response every QR generator returns: the link, its image, and when it expires. */
-async function qrResponse(token: string, expiresAt: Date) {
-  const url = `${clientOrigin()}/qr/${token}`;
+async function qrResponse(token: string, expiresAt: Date, lang: 'en' | 'ar') {
+  const url = `${clientOrigin()}/qr/${token}?lang=${lang}`;
   const qrDataUrl = await QRCode.toDataURL(url, { margin: 2, width: 320 });
   return { url, qrDataUrl, expiresAt: expiresAt.toISOString() };
 }
@@ -33,7 +33,7 @@ async function qrResponse(token: string, expiresAt: Date) {
 qrRouter.post('/patients/:id', authenticate, requireRole('doctor'), asyncRoute(async (req, res) => {
   const access = await createQrAccess(req.params.id!, req.user!.id);
   if (!access) return res.status(404).json({ error: 'not_found' });
-  res.status(201).json(await qrResponse(access.token, access.expiresAt));
+  res.status(201).json(await qrResponse(access.token, access.expiresAt, qrLang(req.body)));
 }));
 
 /** Prescriber generates a 15-minute QR for one of their own prescriptions. */
@@ -41,7 +41,7 @@ qrRouter.post('/prescriptions/:id', authenticate, requireRole('doctor'), asyncRo
   const access = await createPrescriptionQrAccess(req.params.id!, req.user!.id);
   if (access === 'not_found') return res.status(404).json({ error: 'not_found' });
   if (access === 'forbidden') return res.status(403).json({ error: 'forbidden' });
-  res.status(201).json(await qrResponse(access.token, access.expiresAt));
+  res.status(201).json(await qrResponse(access.token, access.expiresAt, qrLang(req.body)));
 }));
 
 /**

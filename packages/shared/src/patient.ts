@@ -48,7 +48,7 @@ const medicalHistorySchema = z.object({
   recordedAt: z.string().optional(),
 });
 
-/** Medical history and visits can be corrected for this long after they were first saved. Enforced by the server. */
+/** Medical history, visits and other EHR entries can be corrected for this long after they were first saved. Enforced by the server. */
 export const ENCOUNTER_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
@@ -70,6 +70,8 @@ const encounterSchema = z.object({
   facilityName: z.string().trim().max(160).optional(),
   // Set by the server when the visit is first saved. Starts the 24-hour edit window.
   recordedAt: z.string().optional(),
+  // The doctor who saved the visit. Only this doctor may change it (server-enforced).
+  recordedBy: z.string().uuid().optional(),
   visitDate: isoDateSchema,
   symptoms: z.string().max(2000).optional(),
   vitalSigns: vitalSignsSchema.optional(),
@@ -84,6 +86,8 @@ const encounterSchema = z.object({
 //    the later drug-safety work.
 // ---------------------------------------------------------------------------
 const allergySchema = z.object({
+  // Set by the server when the entry is first saved. Starts the 24-hour edit window.
+  recordedAt: z.string().optional(),
   type: z.enum(['drug', 'other']),
   substance: z.string().trim().min(1).max(200),
   reaction: z.string().max(500).optional(),
@@ -95,7 +99,9 @@ const allergySchema = z.object({
 //    here; they are linked from the prescriptions table.
 // ---------------------------------------------------------------------------
 const currentMedicationSchema = z.object({
-  name: z.string().trim().min(1).max(200),
+  // Optional: the doctor may record dose or notes without a drug name.
+  recordedAt: z.string().optional(),
+  name: z.string().trim().max(200).optional(),
   dose: z.string().max(100).optional(),
   frequency: z.string().max(100).optional(),
   startDate: isoDateSchema.optional(),
@@ -107,6 +113,7 @@ const currentMedicationSchema = z.object({
 //    Files live in Cloudflare R2 (referenced by key). Structured fields are kept.
 // ---------------------------------------------------------------------------
 const labTestSchema = z.object({
+  recordedAt: z.string().optional(),
   facilityName: z.string().trim().max(160).optional(),
   testName: z.string().trim().min(1).max(200),
   result: z.string().max(500).optional(),
@@ -117,6 +124,7 @@ const labTestSchema = z.object({
 });
 
 const radiologySchema = z.object({
+  recordedAt: z.string().optional(),
   facilityName: z.string().trim().max(160).optional(),
   modality: z.enum(['xray', 'ct', 'mri', 'ultrasound', 'other']),
   bodyPart: z.string().max(200).optional(),

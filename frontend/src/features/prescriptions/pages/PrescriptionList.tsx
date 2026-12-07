@@ -6,6 +6,7 @@ import type { Prescription } from '@aorta-iq/shared';
 import { api } from '../../../shared/lib/api';
 import { Detail } from '../../../shared/components/Detail';
 import { useAuth } from '../../../shared/lib/useAuth';
+import { QrLanguageGenerate, type QrLang } from '../../../shared/components/QrLanguageGenerate';
 
 const STATUS_STYLES: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
@@ -18,18 +19,11 @@ const STATUS_STYLES: Record<string, string> = {
 function PrescriptionQr({ id }: { id: string }) {
   const { t } = useTranslation();
   const gen = useMutation({
-    mutationFn: () => api.post<{ qrDataUrl: string; expiresAt: string }>(`/api/qr/prescriptions/${id}`),
+    mutationFn: (lang: QrLang) => api.post<{ qrDataUrl: string; expiresAt: string }>(`/api/qr/prescriptions/${id}`, { lang }),
   });
   return (
     <div className="mt-4 space-y-2" onClick={(e) => e.stopPropagation()}>
-      <button
-        type="button"
-        onClick={() => gen.mutate()}
-        disabled={gen.isPending}
-        className="rounded border px-3 py-1 text-sm disabled:opacity-50"
-      >
-        {t('generateQr')}
-      </button>
+      <QrLanguageGenerate pending={gen.isPending} onGenerate={(lang) => gen.mutate(lang)} />
       {gen.isError && <p className="text-sm text-red-600">{(gen.error as Error).message}</p>}
       {gen.data && (
         <div className="flex flex-wrap items-start gap-4">

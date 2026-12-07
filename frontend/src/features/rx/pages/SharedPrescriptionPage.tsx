@@ -1,5 +1,6 @@
+import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { Prescription } from '@aorta-iq/shared';
 import { API_BASE } from '../../../shared/lib/config';
@@ -19,7 +20,13 @@ const PRINT_CSS = `
  */
 export default function SharedPrescriptionPage() {
   const { token = '' } = useParams();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  // The QR code carries ?lang=en or ?lang=ar (chosen by the doctor). Show the page in that language.
+  const [searchParams] = useSearchParams();
+  const qrLanguage = searchParams.get('lang');
+  useEffect(() => {
+    if (qrLanguage === 'en' || qrLanguage === 'ar') void i18n.changeLanguage(qrLanguage);
+  }, [qrLanguage, i18n]);
   const q = useQuery({
     queryKey: ['rx-public', token],
     queryFn: async () => {

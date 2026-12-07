@@ -100,10 +100,10 @@ describe('medical history 24-hour edit window', () => {
     expect(saved.savedAt).toBe(recordedAt);
   });
 
-  it('locks legacy content that has no timestamp', async () => {
+  it('keeps legacy content without a timestamp editable (pre-launch clean-up)', async () => {
     h.row = rowWith(card());
-    await expect(
-      updatePatient(PATIENT_ID, { medicalHistory: card({ previousDiseases: 'Measles' }) }, 'u1'),
-    ).rejects.toThrow('edit_window_closed');
+    await updatePatient(PATIENT_ID, { medicalHistory: card({ previousDiseases: 'Measles' }) }, 'u1');
+    const saved = (h.written!.sections as { medicalHistory: Record<string, string> }).medicalHistory;
+    expect(saved.previousDiseases).toBe('Measles');
   });
 });
