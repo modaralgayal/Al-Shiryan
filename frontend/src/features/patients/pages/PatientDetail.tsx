@@ -455,7 +455,6 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
                           <li key={di}>
                             {[
                               d.pharmacistName && `${t('dispensedBy')}: ${d.pharmacistName}`,
-                              d.pharmacistLicenseId && `${t('pharmacistId')}: ${d.pharmacistLicenseId}`,
                               d.pharmacyName && `${t('pharmacyName')}: ${d.pharmacyName}`,
                             ]
                               .filter(Boolean)

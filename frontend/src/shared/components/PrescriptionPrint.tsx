@@ -38,7 +38,7 @@ interface Labels {
   signature: string;
   notes: string;
   pharmacistSignature: string;
-  pharmacistId: string;
+  pharmacy: string;
   dispensedOn: string;
   copyright: string;
   genders: Record<string, string>;
@@ -69,7 +69,7 @@ const EN: Labels = {
   signature: 'Electronic signature',
   notes: 'Doctor notes',
   pharmacistSignature: 'Dispensed by (pharmacist)',
-  pharmacistId: 'Pharmacist ID',
+  pharmacy: 'Pharmacy',
   dispensedOn: 'Date dispensed',
   copyright: '© 2026 Alshiryan Alabhar. All rights reserved.',
   genders: { male: 'Male', female: 'Female', other: 'Other', unknown: 'Unknown' },
@@ -100,7 +100,7 @@ const AR: Labels = {
   signature: 'التوقيع الإلكتروني',
   notes: 'ملاحظات الطبيب',
   pharmacistSignature: 'صرف بواسطة (الصيدلي)',
-  pharmacistId: 'رقم الصيدلي',
+  pharmacy: 'الصيدلية',
   dispensedOn: 'تاريخ الصرف',
   copyright: '© 2026 Alshiryan Alabhar. جميع الحقوق محفوظة.',
   genders: { male: 'ذكر', female: 'أنثى', other: 'أخرى', unknown: 'غير معروف' },
@@ -108,21 +108,31 @@ const AR: Labels = {
 
 const or = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v));
 
-/** Pharmacist who gave the lines: name, ID and the latest dispense date. Null until something is given. */
-function dispenserOf(rx: Prescription) {
-  const given = rx.items.filter((it) => it.dispensedByName);
-  if (given.length === 0) return null;
-  const latest = given.map((it) => it.givenAt).filter((d): d is string => !!d).sort().pop();
-  return {
-    name: given[0]!.dispensedByName ?? '',
-    id: given[0]!.dispensedByPharmacistId ?? '',
-    date: latest ? latest.slice(0, 10) : '',
-  };
+/**
+ * Every dispense on the prescription (partial dispensations can span several pharmacies):
+ * pharmacist name, pharmacy and date. The pharmacist ID is deliberately not printed.
+ */
+function dispensersOf(rx: Prescription) {
+  const seen = new Set<string>();
+  const out: { name: string; pharmacy: string; date: string }[] = [];
+  for (const it of rx.items) {
+    for (const d of it.dispenses ?? []) {
+      const name = d.pharmacistName ?? '';
+      const pharmacy = d.pharmacyName ?? '';
+      if (!name && !pharmacy) continue;
+      const date = d.ts.slice(0, 10);
+      const key = `${name}|${pharmacy}|${date}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ name, pharmacy, date });
+    }
+  }
+  return out;
 }
 
 function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolean; qr?: ReactNode }) {
   const issued = rx.prescriptionDate ?? rx.issuedAt.slice(0, 10);
-  const pharmacist = dispenserOf(rx);
+  const dispensers = dispensersOf(rx);
   const gender = rx.patientGender ? (L.genders[rx.patientGender] ?? rx.patientGender) : '';
   return (
     <div
@@ -214,16 +224,25 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
         <p className="mb-6">
           <strong>{L.signature}:</strong> {or(rx.doctorFullName)}
         </p>
-        {pharmacist && (
-          <div className="mb-6">
-            <p>
-              <strong>{L.pharmacistSignature}:</strong> {pharmacist.name}
-            </p>
-            {pharmacist.date && (
-              <p>
-                <strong>{L.dispensedOn}:</strong> {pharmacist.date}
+        {dispensers.length > 0 && (
+          <div className="mb-6 space-y-1">
+            {dispensers.map((d, i) => (
+              <p key={i}>
+                <strong>{L.pharmacistSignature}:</strong> {d.name}
+                {d.pharmacy && (
+                  <>
+                    {' · '}
+                    <strong>{L.pharmacy}:</strong> {d.pharmacy}
+                  </>
+                )}
+                {d.date && (
+                  <>
+                    {' · '}
+                    <strong>{L.dispensedOn}:</strong> {d.date}
+                  </>
+                )}
               </p>
-            )}
+            ))}
           </div>
         )}
       </div>
