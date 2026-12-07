@@ -33,7 +33,14 @@ type Prescription = {
   status: string;
   issuedAt: string;
   doctorFullName: string | null;
-  items: { drugName: string | null; amount: number; status: string }[];
+  items: {
+    drugName: string | null;
+    amount: number;
+    status: string;
+    dispensedByName?: string | null;
+    dispensedByPharmacistId?: string | null;
+    dispensedByPharmacy?: string | null;
+  }[];
 };
 
 type MedicalHistory = {
@@ -439,6 +446,13 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
                     <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
                       {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
                     </span>
+                    {i.status === 'given' && (i.dispensedByName || i.dispensedByPharmacy) && (
+                      <span className="basis-full pl-0 text-xs text-slate-500">
+                        {i.dispensedByName && <>{t('dispensedBy')}: {i.dispensedByName}</>}
+                        {i.dispensedByPharmacistId && <> · {t('pharmacistId')}: {i.dispensedByPharmacistId}</>}
+                        {i.dispensedByPharmacy && <> · {t('pharmacyName')}: {i.dispensedByPharmacy}</>}
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>

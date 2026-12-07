@@ -67,6 +67,7 @@ const prescriptionItemSchema = prescriptionItemInputSchema.omit({ instructions: 
   // Dispensing signature, filled once a pharmacist has given the line.
   dispensedByName: z.string().nullable().optional(),
   dispensedByPharmacistId: z.string().nullable().optional(), // chemical / generic name
+  dispensedByPharmacy: z.string().nullable().optional(), // pharmacy or hospital where it was dispensed
 });
 export type PrescriptionItem = z.infer<typeof prescriptionItemSchema>;
 

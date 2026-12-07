@@ -34,6 +34,7 @@ type ItemRow = typeof prescriptionItems.$inferSelect & {
   /** Dispensing signature: pharmacist name and pharmacist ID, set when the line was given. */
   dispensedByName?: string | null;
   dispensedByPharmacistId?: string | null;
+  dispensedByPharmacy?: string | null;
 };
 
 /**
@@ -78,6 +79,7 @@ export function serialize(rx: PrescriptionRow, items: ItemRow[]): Prescription {
         drugMolecule: it.drugMolecule ?? null,
         dispensedByName: it.dispensedByName ?? null,
         dispensedByPharmacistId: it.dispensedByPharmacistId ?? null,
+        dispensedByPharmacy: it.dispensedByPharmacy ?? null,
       }),
     ),
   };
@@ -92,6 +94,7 @@ async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
       drugMolecule: drugs.molecule,
       dispensedByName: pharmacistDispenses.pharmacistName,
       dispensedByPharmacistId: pharmacistDispenses.pharmacistLicenseId,
+      dispensedByPharmacy: pharmacistDispenses.pharmacyName,
     })
     .from(prescriptionItems)
     .leftJoin(drugs, eq(prescriptionItems.drugId, drugs.id))
@@ -107,6 +110,7 @@ async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
       drugMolecule: r.drugMolecule,
       dispensedByName: r.dispensedByName,
       dispensedByPharmacistId: r.dispensedByPharmacistId,
+      dispensedByPharmacy: r.dispensedByPharmacy,
     });
   }
   return [...byItem.values()];
