@@ -23,8 +23,6 @@ export default function Home() {
 
       {user?.role === 'pharmacist' && <PharmacistPortalIntro />}
 
-      <PharmacistTips />
-
       {user?.role === 'doctor' && <DoctorServices />}
 
       {/* Doctors get the DoctorServices section instead of the "Learn about" block. */}
@@ -62,6 +60,9 @@ export default function Home() {
           </div>
         </section>
       </Reveal>
+
+      {/* Pharmacist's tips sit under press releases. Doctors do not see them. */}
+      {user?.role !== 'doctor' && <PharmacistTips />}
 
       <Reveal>
         <section aria-labelledby="research-title">

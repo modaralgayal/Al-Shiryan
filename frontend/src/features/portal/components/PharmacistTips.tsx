@@ -14,12 +14,14 @@ interface TipVideo {
 const COPY = {
   en: {
     heading: 'Pharmacist’s tips',
+    credit: 'Videos by Dr. Hayder Al-tukmagi, Clinical pharmacy consultant',
     hint: 'Short videos for pharmacists. Select to expand.',
     error: 'The videos could not be loaded. Please refresh the page.',
     empty: 'No videos yet.',
   },
   ar: {
     heading: 'نصائح للصيادلة',
+    credit: 'مقاطع للدكتور حيدر الطكماجي، استشاري الصيدلة السريرية',
     hint: 'مقاطع قصيرة للصيادلة. اضغط للعرض.',
     error: 'تعذر تحميل المقاطع. يرجى تحديث الصفحة.',
     empty: 'لا توجد مقاطع بعد.',
@@ -51,6 +53,7 @@ export function PharmacistTips() {
               <span role="heading" aria-level={2} id="pharmacist-tips-title" className="block text-xl font-bold text-slate-900">
                 {copy.heading}
               </span>
+              <span className="mt-1 block text-sm font-medium text-brand-700">{copy.credit}</span>
               <span className="mt-1 block text-sm text-slate-500">{copy.hint}</span>
             </span>
             <span

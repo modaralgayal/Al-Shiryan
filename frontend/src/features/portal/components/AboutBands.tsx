@@ -92,14 +92,14 @@ const CONTACT = {
     address: 'Address',
     email: 'Email',
     phone: 'Phone',
-    addressValue: 'Iraq-Baghdad-Al-Harthiya-Al-Kindy street-Medwrox',
+    addressValue: 'Medwrox\nAl-Kindy Street\nAl-Harthiya, Baghdad\nIraq',
   },
   ar: {
     eyebrow: 'التواصل',
     address: 'العنوان',
     email: 'البريد الإلكتروني',
     phone: 'الهاتف',
-    addressValue: 'العراق - بغداد - الحارثية - شارع الكندي - Medwrox',
+    addressValue: 'Medwrox\nشارع الكندي\nالحارثية، بغداد\nالعراق',
   },
 };
 
@@ -111,7 +111,7 @@ export function FooterContactLines() {
     <dl className="mt-3 space-y-3 text-sm">
       <div>
         <dt className="sr-only">{c.address}</dt>
-        <dd className="text-slate-700">{c.addressValue}</dd>
+        <dd className="whitespace-pre-line text-slate-700">{c.addressValue}</dd>
       </div>
       <div>
         <dt className="sr-only">{c.email}</dt>

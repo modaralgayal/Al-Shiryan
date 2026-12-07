@@ -228,7 +228,7 @@ describe('EHR access by role', () => {
     expect((await request(app).post('/api/qr/patients/11111111-1111-4111-8111-111111111111').set({ 'x-user': user('pharmacist') })).status).toBe(403);
     const ok = await request(app).post('/api/qr/patients/11111111-1111-4111-8111-111111111111').set({ 'x-user': user('doctor') });
     expect(ok.status).toBe(201);
-    expect(ok.body.url).toMatch(/\/qr\/[A-Za-z0-9_-]{43}$/);
+    expect(ok.body.url).toMatch(/\/qr\/[A-Za-z0-9_-]{43}\?lang=en$/);
     expect(ok.body.qrDataUrl).toMatch(/^data:image\/png;base64,/);
   });
 

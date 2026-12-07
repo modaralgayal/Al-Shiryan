@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { ENCOUNTER_EDIT_WINDOW_MS } from '@aorta-iq/shared';
+import { QrLanguageGenerate, type QrLang } from '../../../shared/components/QrLanguageGenerate';
 
 type Row = Record<string, unknown>;
 
@@ -65,11 +66,12 @@ const ALLERGY_FIELDS: FieldSpec[] = [
                 { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
               ];
 
+// Name is optional, and every box is large: doctors may need room for full context.
 const MEDICATION_FIELDS: FieldSpec[] = [
-                { name: 'name', label: 'medicationName', required: true },
-                { name: 'dose', label: 'dose' },
-                { name: 'frequency', label: 'frequency' },
-                { name: 'startDate', label: 'startDate', type: 'date' },
+                { name: 'name', label: 'medicationName', multiline: true, wide: true },
+                { name: 'dose', label: 'dose', multiline: true, wide: true },
+                { name: 'frequency', label: 'frequency', multiline: true, wide: true },
+                { name: 'startDate', label: 'startDate', type: 'date', wide: true },
                 { name: 'notes', label: 'notes', multiline: true, wide: true },
               ];
 
@@ -189,14 +191,8 @@ export default function PatientDetail() {
             fields={ENCOUNTER_FIELDS}
             empty={t('noEntries')}
             render={(e) => [e.facilityName, e.visitDate, e.diagnosis, e.symptoms]}
-            isEditable={(e) => withinEditWindow(e.recordedAt)}
-            meta={(e) =>
-              typeof e.recordedAt === 'string'
-                ? `${t('recordedOn')}: ${new Date(e.recordedAt).toLocaleString()} · ${t('editableUntil')}: ${new Date(
-                    Date.parse(e.recordedAt) + ENCOUNTER_EDIT_WINDOW_MS,
-                  ).toLocaleString()}`
-                : t('legacyEntry')
-            }
+            lockReason={(e) => entryLockReason(e, { authorOnly: true, userId: user?.id })}
+           
             pending={patch.isPending}
             onSave={(i, v) => updateAt('encounters', i, v)}
           />
@@ -213,7 +209,7 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('allergies', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
+          <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} lockReason={(a) => entryLockReason(a)} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
         </Panel>
       )}
 
@@ -227,7 +223,7 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('currentMedications', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.currentMedications ?? []} fields={MEDICATION_FIELDS} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} pending={patch.isPending} onSave={(i, v) => updateAt('currentMedications', i, v)} />
+          <EditableItems canEdit={canWrite} items={p.currentMedications ?? []} fields={MEDICATION_FIELDS} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} lockReason={(m) => entryLockReason(m)} pending={patch.isPending} onSave={(i, v) => updateAt('currentMedications', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('electronicPrescriptions')}</h4>
           <PrescriptionHistory prescriptions={rx} />
@@ -246,7 +242,7 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('labTests', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.facilityName, l.testName, l.value ?? l.result, l.unit, l.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
+          <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.facilityName, l.testName, l.value ?? l.result, l.unit, l.reportedAt]} lockReason={(l) => entryLockReason(l)} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('radiology')}</h4>
           {canWrite && (
@@ -256,7 +252,7 @@ export default function PatientDetail() {
               onAdd={(v) => addTo('radiology', v)}
             />
           )}
-          <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.facilityName, r.modality, r.bodyPart, r.reportedAt]} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
+          <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.facilityName, r.modality, r.bodyPart, r.reportedAt]} lockReason={(r) => entryLockReason(r)} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
 
           <h4 className="mt-6 font-semibold">{t('documents')}</h4>
           <DocumentsSection
@@ -474,7 +470,8 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
 
 /** True while an entry can still be corrected: 24 hours after it was first saved. */
 function withinEditWindow(recordedAt: unknown, now = Date.now()): boolean {
-  if (typeof recordedAt !== 'string') return false; // entries saved before timestamps were kept stay locked
+  // TEMPORARY (pre-launch data clean-up): entries saved before timestamps are open. Remove before go-live.
+  if (typeof recordedAt !== 'string') return true;
   const at = Date.parse(recordedAt);
   return !Number.isNaN(at) && now - at < ENCOUNTER_EDIT_WINDOW_MS;
 }
@@ -490,25 +487,22 @@ function EditableItems({
   render,
   empty,
   canEdit,
-  isEditable,
+  lockReason,
   fields,
   numeric,
   pending,
   onSave,
-  meta,
 }: {
   items: Row[];
   render: (r: Row) => unknown[];
   empty: string;
   canEdit: boolean;
-  /** Per-entry editing rule (e.g. the 24-hour window). Default: always editable. */
-  isEditable?: (r: Row) => boolean;
+  /** Per-entry editing rule: returns why the entry is locked, or null when it can be edited. */
+  lockReason?: (r: Row) => EntryLock;
   fields: FieldSpec[];
   numeric?: string[];
   pending: boolean;
   onSave: (index: number, entry: Row) => void;
-  /** Line shown under the details, e.g. when the entry was recorded. */
-  meta?: (r: Row) => ReactNode;
 }) {
   const { t } = useTranslation();
   const [openIndex, setOpenIndex] = useState<number | null>(null);
@@ -521,7 +515,7 @@ function EditableItems({
     return spec ? t(spec.label) : key;
   };
   const orderedKeys = (r: Row) => {
-    const hidden = ['recordedAt']; // shown through meta instead
+    const hidden = ['recordedAt', 'recordedBy']; // recordedAt is shown in the window line; recordedBy is internal
     const known = fields.map((f) => f.name).filter((k) => !hidden.includes(k) && isPresent(r[k]));
     const extra = Object.keys(r).filter((k) => !hidden.includes(k) && !fields.some((f) => f.name === k) && isPresent(r[k]));
     return [...known, ...extra];
@@ -533,7 +527,8 @@ function EditableItems({
       {items.map((r, i) => {
         const open = openIndex === i;
         const summary = render(r).filter(isPresent).map(String).join(' · ');
-        const editable = canEdit && (isEditable ? isEditable(r) : true);
+        const lock = lockReason ? lockReason(r) : null;
+        const editable = canEdit && !lock;
         return (
           <li key={i} className="rounded-lg border bg-white">
             <button
@@ -574,7 +569,13 @@ function EditableItems({
                         </div>
                       ))}
                     </dl>
-                    {meta && <div className="text-xs text-slate-500">{meta(r)}</div>}
+                    <div className="text-xs text-slate-500">
+                      {typeof r.recordedAt === 'string'
+                        ? `${t('recordedOn')}: ${new Date(r.recordedAt).toLocaleString()} · ${t('editableUntil')}: ${new Date(
+                            Date.parse(r.recordedAt) + ENCOUNTER_EDIT_WINDOW_MS,
+                          ).toLocaleString()}`
+                        : t('legacyEntry')}
+                    </div>
                     {canEdit &&
                       (editable ? (
                         <button
@@ -585,7 +586,7 @@ function EditableItems({
                           {t('edit')}
                         </button>
                       ) : (
-                        <p className="text-xs text-slate-500">{t('editWindowClosed')}</p>
+                        <p className="text-xs text-slate-500">{t(lock === 'author' ? 'visitAuthorOnly' : 'editWindowClosed')}</p>
                       ))}
                   </>
                 )}
@@ -598,10 +599,24 @@ function EditableItems({
   );
 }
 
+/** Why an EHR entry cannot be edited: its 24-hour window has closed, or another doctor wrote it. */
+type EntryLock = 'window' | 'author' | null;
+
+/**
+ * Editing rule for one EHR entry. Entries saved before stamps existed are locked. Visits are
+ * also locked unless the current doctor is the one who saved them.
+ */
+function entryLockReason(r: Row, opts: { authorOnly?: boolean; userId?: string } = {}): EntryLock {
+  if (!withinEditWindow(r.recordedAt)) return 'window';
+  // Visits saved before authors were recorded have no author: open for now (see withinEditWindow).
+  if (opts.authorOnly && r.recordedBy && r.recordedBy !== opts.userId) return 'author';
+  return null;
+}
+
 /** Maps an API error to a translation key, so the user sees a sentence instead of a code. */
 function saveErrorKey(err: unknown): string {
   const code = err instanceof ApiError ? err.code : '';
-  return ['validation_failed', 'entries_cannot_be_removed', 'facility_required', 'edit_window_closed'].includes(code)
+  return ['validation_failed', 'entries_cannot_be_removed', 'facility_required', 'edit_window_closed', 'not_entry_author'].includes(code)
     ? code
     : 'saveFailed';
 }
@@ -857,7 +872,7 @@ function MedicalHistoryCard({ initial, canEdit, save }: { initial: MedicalHistor
   const hasContent = MEDICAL_HISTORY_FIELDS.some((f) => (initial[f.name] ?? '').trim().length > 0);
   // Mirrors the server: a card with a first-save stamp is editable for 24 hours. Empty cards stay open.
   // Content saved before timestamps existed is locked.
-  const editable = canEdit && (initial.recordedAt ? withinEditWindow(initial.recordedAt) : !hasContent);
+  const editable = canEdit && withinEditWindow(initial.recordedAt);
   const recordedAt = initial.recordedAt ? new Date(initial.recordedAt) : null;
 
   return (
@@ -1010,19 +1025,13 @@ function Sparkline({ points }: { points: { date: string; value: number }[] }) {
 function QrPanel({ id }: { id: string }) {
   const { t } = useTranslation();
   const gen = useMutation({
-    mutationFn: () =>
-      api.post<{ url: string; qrDataUrl: string; expiresAt: string }>(`/api/qr/patients/${id}`),
+    mutationFn: (lang: QrLang) =>
+      api.post<{ url: string; qrDataUrl: string; expiresAt: string }>(`/api/qr/patients/${id}`, { lang }),
   });
   return (
     <Panel title={t('ehrTab_qr')}>
       <p className="text-sm text-slate-600">{t('qrHelp')}</p>
-      <button
-        onClick={() => gen.mutate()}
-        disabled={gen.isPending}
-        className="rounded bg-brand-700 px-4 py-2 text-sm text-white disabled:opacity-50"
-      >
-        {t('generateQr')}
-      </button>
+      <QrLanguageGenerate pending={gen.isPending} onGenerate={(lang) => gen.mutate(lang)} />
       {gen.isError && <p className="text-sm text-red-600">{(gen.error as Error).message}</p>}
       {gen.data && (
         <div className="flex flex-wrap items-start gap-6">

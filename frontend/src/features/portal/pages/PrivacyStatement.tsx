@@ -92,14 +92,13 @@ export default function PrivacyStatement() {
       <h1 className="text-3xl font-bold text-slate-900">{t('privacyTitle')}</h1>
       <p className="mt-2 text-slate-500">{t('privacyLead')}</p>
 
-      <p role="note" className="mt-6 rounded border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
-        {t('privacyPlaceholder')}
-      </p>
-
       <div className="mt-6 space-y-4 leading-relaxed text-slate-700">
         <p>{t('privacyBody1')}</p>
         <p>{t('privacyBody2')}</p>
         <p>{t('privacyBody3')}</p>
+        <p>{t('privacyBody4')}</p>
+        <p className="font-medium text-slate-900">{t('privacyBody5')}</p>
+        <p className="text-sm text-slate-500">{t('privacyCopyright')}</p>
       </div>
 
       <label className="mt-8 flex items-start gap-3">

@@ -9,7 +9,7 @@ import { db } from '../../db/client';
 import { prescriptions, rxShareTokens } from '../../db/schema';
 import { audit } from '../../services/auditLog';
 import { getPrescription, getPrescriptionRow } from '../prescriptions/service';
-import { generateQrToken, hashQrToken } from '../qr/tokens';
+import { generateQrToken, hashQrToken, qrLang } from '../qr/tokens';
 
 /**
  * Printed prescriptions carry a QR code. Scanning it opens the prescription on the public site,
@@ -43,7 +43,7 @@ rxShareRouter.post('/prescriptions/:id/share', authenticate, requireRole('doctor
   await db.insert(rxShareTokens).values({ tokenHash, prescriptionId: rx.id, createdBy: req.user!.id, expiresAt });
   await audit(req.user!.id, 'rx_share_create', 'prescriptions', rx.id, {});
 
-  const url = `${clientOrigin()}/rx/${token}`;
+  const url = `${clientOrigin()}/rx/${token}?lang=${qrLang(req.body)}`;
   const qrDataUrl = await QRCode.toDataURL(url, { margin: 2, width: 320 });
   res.status(201).json({ url, qrDataUrl, expiresAt: expiresAt.toISOString() });
 }));

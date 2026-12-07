@@ -29,3 +29,8 @@ export function qrStatus(
   if (row.attempts >= row.maxAttempts) return 'locked';
   return 'valid';
 }
+
+/** QR codes open the public page in English or Arabic. The doctor picks the language before generating. */
+export function qrLang(body: unknown): 'en' | 'ar' {
+  return (body as { lang?: unknown } | undefined)?.lang === 'ar' ? 'ar' : 'en';
+}
