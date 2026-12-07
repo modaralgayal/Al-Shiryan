@@ -453,9 +453,13 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
                       <ul className="ms-4 mt-0.5 space-y-0.5 text-xs text-slate-500">
                         {i.dispenses.map((d, di) => (
                           <li key={di}>
-                            {d.pharmacistName && <>{t('dispensedBy')}: {d.pharmacistName}</>}
-                            {d.pharmacistLicenseId && <> · {t('pharmacistId')}: {d.pharmacistLicenseId}</>}
-                            {d.pharmacyName && <> · {t('pharmacyName')}: {d.pharmacyName}</>}
+                            {[
+                              d.pharmacistName && `${t('dispensedBy')}: ${d.pharmacistName}`,
+                              d.pharmacistLicenseId && `${t('pharmacistId')}: ${d.pharmacistLicenseId}`,
+                              d.pharmacyName && `${t('pharmacyName')}: ${d.pharmacyName}`,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                           </li>
                         ))}
                       </ul>
