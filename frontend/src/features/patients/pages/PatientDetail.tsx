@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api, ApiError } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
-import { ENCOUNTER_EDIT_WINDOW_MS } from '@aorta-iq/shared';
+import { ENCOUNTER_EDIT_WINDOW_MS, ageFromDateOfBirth } from '@aorta-iq/shared';
 import { QrLanguageGenerate, type QrLang } from '../../../shared/components/QrLanguageGenerate';
 
 type Row = Record<string, unknown>;
@@ -761,9 +761,13 @@ function DemographicsForm({
   const {
     register,
     handleSubmit,
+    watch,
     formState: { errors },
   } = useForm({ defaultValues: initial });
   const input = 'mt-1 w-full rounded border px-2 py-1.5 disabled:bg-slate-50';
+  // Live age preview: recomputed as the date of birth is typed, before saving.
+  const dobValue = watch('dateOfBirth');
+  const liveAge = ageFromDateOfBirth(dobValue);
   return (
     <form
       className="grid gap-3 sm:grid-cols-2"
@@ -795,10 +799,22 @@ function DemographicsForm({
           id="pd-dob"
           type="date"
           disabled={disabled}
-          {...register('dateOfBirth', { required: true, pattern: /^\d{4}-\d{2}-\d{2}$/ })}
+          {...register('dateOfBirth', {
+            required: true,
+            pattern: /^\d{4}-\d{2}-\d{2}$/,
+            validate: (v) => ageFromDateOfBirth(v) !== null,
+          })}
           className={input}
         />
-        {errors.dateOfBirth && <p className="mt-1 text-xs text-red-600">{t('requiredField')}</p>}
+        {errors.dateOfBirth?.type === 'required' && <p className="mt-1 text-xs text-red-600">{t('requiredField')}</p>}
+        {errors.dateOfBirth && errors.dateOfBirth.type !== 'required' && (
+          <p className="mt-1 text-xs text-red-600">{t('dobInvalid')}</p>
+        )}
+        {!errors.dateOfBirth && (
+          <p className="mt-1 text-xs text-slate-500">
+            {t('age')}: <span className="font-medium text-slate-700">{liveAge !== null ? `${liveAge} ${t('yearsShort')}` : '—'}</span>
+          </p>
+        )}
       </div>
       <div>
         <label className="block text-sm" htmlFor="pd-contact">{t('contactNumber')}</label>
