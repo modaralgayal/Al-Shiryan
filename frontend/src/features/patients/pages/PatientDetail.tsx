@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -139,23 +139,33 @@ export default function PatientDetail() {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h2 className="text-2xl font-semibold">{p.name}</h2>
-        <p className="text-sm text-slate-600">
-          <span dir="ltr">{p.patientId}</span> · {p.age ?? '—'} {t('yearsShort')} · {t(`gender_${p.gender}`)} ·{' '}
-          <span dir="ltr">{p.dateOfBirth}</span>
-        </p>
-        {!canWrite && <p className="mt-2 rounded bg-slate-100 px-3 py-2 text-sm">{t('readOnlyRecord')}</p>}
+      <header className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h2 className="text-2xl font-semibold tracking-tight text-slate-900">{p.name}</h2>
+            <dl className="mt-4 grid grid-cols-2 gap-x-8 gap-y-3 text-sm sm:grid-cols-4">
+              <HeaderStat label={t('patientId')} value={<span dir="ltr">{p.patientId}</span>} />
+              <HeaderStat label={t('age')} value={`${p.age ?? '—'} ${t('yearsShort')}`} />
+              <HeaderStat label={t('gender')} value={p.gender ? t(`gender_${p.gender}`) : '—'} />
+              <HeaderStat label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
+            </dl>
+          </div>
+          {!canWrite && (
+            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">{t('readOnlyRecord')}</p>
+          )}
+        </div>
       </header>
 
-      <nav className="flex flex-wrap gap-2" role="tablist">
+      <nav className="-mb-px flex gap-1 overflow-x-auto border-b border-slate-200" role="tablist">
         {TABS.filter((k) => k !== 'qr' || canWrite).map((k) => (
           <button
             key={k}
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-full border px-3 py-1 text-sm ${tab === k ? 'bg-brand-700 text-white' : 'bg-white'}`}
+            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium transition ${
+              tab === k ? 'border-brand-700 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
           >
             {t(`ehrTab_${k}`)}
           </button>
@@ -163,31 +173,35 @@ export default function PatientDetail() {
       </nav>
 
       {tab === 'info' && (
-        <Panel title={t('ehrTab_info')}>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-            <Field label={t('name')} value={p.name} />
-            <Field label={t('patientId')} value={<span dir="ltr">{p.patientId}</span>} />
-            <Field label={t('age')} value={p.age ?? null} />
-            <Field label={t('gender')} value={p.gender ? t(`gender_${p.gender}`) : null} />
-            <Field label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
-            <Field label={t('contactNumber')} value={<span dir="ltr">{p.contactNumber}</span>} />
-          </dl>
-          <h4 className="mt-6 font-semibold">{t('editPatientDetails')}</h4>
-          <DemographicsForm
-            initial={{ name: p.name, gender: p.gender, dateOfBirth: p.dateOfBirth, contactNumber: p.contactNumber }}
-            disabled={!canWrite}
-            save={demoSave}
-          />
-          <h4 className="mt-6 font-semibold">{t('medicalHistory')}</h4>
-          <MedicalHistoryCard initial={p.medicalHistory ?? {}} canEdit={canWrite} save={mhSave} />
-        </Panel>
+        <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Panel title={t('ehrTab_info')}>
+            <dl className="grid gap-4 text-sm sm:grid-cols-2">
+              <Field label={t('name')} value={p.name} />
+              <Field label={t('patientId')} value={<span dir="ltr">{p.patientId}</span>} />
+              <Field label={t('age')} value={p.age ?? null} />
+              <Field label={t('gender')} value={p.gender ? t(`gender_${p.gender}`) : null} />
+              <Field label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
+              <Field label={t('contactNumber')} value={<span dir="ltr">{p.contactNumber}</span>} />
+            </dl>
+            <Subsection title={t('editPatientDetails')}>
+              <DemographicsForm
+                initial={{ name: p.name, gender: p.gender, dateOfBirth: p.dateOfBirth, contactNumber: p.contactNumber }}
+                disabled={!canWrite}
+                save={demoSave}
+              />
+            </Subsection>
+          </Panel>
+          <Panel title={t('medicalHistory')}>
+            <MedicalHistoryCard initial={p.medicalHistory ?? {}} canEdit={canWrite} save={mhSave} />
+          </Panel>
+        </div>
       )}
 
       {tab === 'encounters' && (
         <Panel title={t('ehrTab_encounters')}>
           <SaveStatus mutation={patch} />
           {canWrite && (
-            <AddEntry
+            <AddEntryDisclosure
               fields={ENCOUNTER_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('encounters', v)}
@@ -211,7 +225,7 @@ export default function PatientDetail() {
         <Panel title={t('ehrTab_allergies')}>
           <SaveStatus mutation={patch} />
           {canWrite && (
-            <AddEntry
+            <AddEntryDisclosure
               fields={ALLERGY_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('allergies', v)}
@@ -225,7 +239,7 @@ export default function PatientDetail() {
         <Panel title={t('ehrTab_medications')}>
           <SaveStatus mutation={patch} />
           {canWrite && (
-            <AddEntry
+            <AddEntryDisclosure
               fields={MEDICATION_FIELDS}
               pending={patch.isPending}
               onAdd={(v) => addTo('currentMedications', v)}
@@ -233,42 +247,46 @@ export default function PatientDetail() {
           )}
           <EditableItems canEdit={canWrite} items={p.currentMedications ?? []} fields={MEDICATION_FIELDS} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} lockReason={(m) => entryLockReason(m)} pending={patch.isPending} onSave={(i, v) => updateAt('currentMedications', i, v)} />
 
-          <h4 className="mt-6 font-semibold">{t('electronicPrescriptions')}</h4>
-          <PrescriptionHistory prescriptions={rx} />
+          <Subsection title={t('electronicPrescriptions')}>
+            <PrescriptionHistory prescriptions={rx} />
+          </Subsection>
         </Panel>
       )}
 
       {tab === 'reports' && (
         <Panel title={t('ehrTab_reports')}>
           <SaveStatus mutation={patch} />
-          <h4 className="font-semibold">{t('labResults')}</h4>
-          {canWrite && (
-            <AddEntry
-              fields={LAB_FIELDS}
-              numeric={['value']}
-              pending={patch.isPending}
-              onAdd={(v) => addTo('labTests', v)}
-            />
-          )}
-          <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.facilityName, l.testName, l.value ?? l.result, l.unit, l.reportedAt]} lockReason={(l) => entryLockReason(l)} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
+          <Subsection title={t('labResults')}>
+            {canWrite && (
+              <AddEntryDisclosure
+                fields={LAB_FIELDS}
+                numeric={['value']}
+                pending={patch.isPending}
+                onAdd={(v) => addTo('labTests', v)}
+              />
+            )}
+            <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.facilityName, l.testName, l.value ?? l.result, l.unit, l.reportedAt]} lockReason={(l) => entryLockReason(l)} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
+          </Subsection>
 
-          <h4 className="mt-6 font-semibold">{t('radiology')}</h4>
-          {canWrite && (
-            <AddEntry
-              fields={RADIOLOGY_FIELDS}
-              pending={patch.isPending}
-              onAdd={(v) => addTo('radiology', v)}
-            />
-          )}
-          <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.facilityName, r.modality, r.bodyPart, r.reportedAt]} lockReason={(r) => entryLockReason(r)} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
+          <Subsection title={t('radiology')}>
+            {canWrite && (
+              <AddEntryDisclosure
+                fields={RADIOLOGY_FIELDS}
+                pending={patch.isPending}
+                onAdd={(v) => addTo('radiology', v)}
+              />
+            )}
+            <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.facilityName, r.modality, r.bodyPart, r.reportedAt]} lockReason={(r) => entryLockReason(r)} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
+          </Subsection>
 
-          <h4 className="mt-6 font-semibold">{t('documents')}</h4>
-          <DocumentsSection
-            documents={p.documents ?? []}
-            canWrite={canWrite}
-            pending={patch.isPending}
-            onAdd={(entry) => addTo('documents', entry)}
-          />
+          <Subsection title={t('documents')}>
+            <DocumentsSection
+              documents={p.documents ?? []}
+              canWrite={canWrite}
+              pending={patch.isPending}
+              onAdd={(entry) => addTo('documents', entry)}
+            />
+          </Subsection>
         </Panel>
       )}
 
@@ -340,7 +358,7 @@ function DocumentsSection({
   return (
     <div className="space-y-3">
       {canWrite && (
-        <div className="grid gap-3 rounded border bg-slate-50 p-3 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="block text-sm" htmlFor="doc-title">
               {t('documentTitle')}
@@ -423,34 +441,38 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
           ))}
       </ul>
 
-      <ul className="divide-y text-sm">
+      <ul className="space-y-3">
         {prescriptions.map((r) => {
           const given = r.items.filter((i) => i.status === 'given').length;
           return (
-            <li key={r.id} className={`py-3 ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
-              <div className="flex flex-wrap items-center gap-2">
-                <span dir="ltr" className="font-medium">{r.prescriptionCode ?? r.id.slice(0, 8)}</span>
-                <span className="text-slate-500">· {new Date(r.issuedAt).toLocaleDateString()}</span>
+            <li key={r.id} className={`rounded-lg border border-slate-200 p-4 ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+                  <span dir="ltr" className="font-mono font-semibold text-slate-900">{r.prescriptionCode ?? r.id.slice(0, 8)}</span>
+                  <span className="text-slate-500">· {new Date(r.issuedAt).toLocaleDateString()}</span>
+                </div>
                 <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${RX_BADGE[r.status] ?? 'bg-slate-100 text-slate-600'}`}>
                   {t(`rxStatus_${r.status}`)}
                 </span>
+              </div>
+              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+                <span>{r.doctorFullName ?? ''}</span>
                 {r.status !== 'cancelled' && r.items.length > 0 && (
-                  <span className="text-xs text-slate-500">{t('rxGivenCount', { given, total: r.items.length })}</span>
+                  <span>{t('rxGivenCount', { given, total: r.items.length })}</span>
                 )}
               </div>
-              {r.doctorFullName && <div className="text-xs text-slate-500">{r.doctorFullName}</div>}
-              <ul className="mt-2 space-y-1">
+              <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 text-sm">
                 {r.items.map((i, idx) => (
-                  <li key={idx} className="text-slate-700">
+                  <li key={idx} className="py-2 text-slate-700">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span>{i.drugName ?? '—'}</span>
+                      <span className="font-medium text-slate-900">{i.drugName ?? '—'}</span>
                       <span className="text-slate-500">× {i.amount}</span>
                       <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
                         {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
                       </span>
                     </div>
                     {i.dispenses && i.dispenses.length > 0 && (
-                      <ul className="ms-4 mt-0.5 space-y-0.5 text-xs text-slate-500">
+                      <ul className="ms-4 mt-1 space-y-0.5 text-xs text-slate-500">
                         {i.dispenses.map((d, di) => (
                           <li key={di}>
                             {[
@@ -474,13 +496,53 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
   );
 }
 
+/** One clinical section: a card with a title rule underneath. */
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-lg border bg-white p-4">
-      <h3 className="text-lg font-semibold">{title}</h3>
+    <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h3 className="border-b border-slate-100 pb-3 text-base font-semibold text-slate-900">{title}</h3>
       {children}
     </section>
   );
+}
+
+/** A labelled group inside a section: small heading, then its content. */
+function Subsection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3">
+      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</h4>
+      {children}
+    </div>
+  );
+}
+
+function HeaderStat({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="font-medium text-slate-900">{value || '—'}</dd>
+    </div>
+  );
+}
+
+/** "+ Add" button that reveals the entry form, so long lists stay readable until a doctor needs the form. */
+function AddEntryDisclosure(props: ComponentProps<typeof AddEntry>) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  if (!open) {
+    return (
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="rounded-md border border-brand-700 px-3 py-1.5 text-sm font-medium text-brand-700 hover:bg-brand-50"
+        >
+          + {t('add')}
+        </button>
+      </div>
+    );
+  }
+  return <AddEntry {...props} onCancel={() => setOpen(false)} />;
 }
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
@@ -547,14 +609,14 @@ function EditableItems({
   const valueText = (v: unknown) => (typeof v === 'object' ? JSON.stringify(v) : String(v));
 
   return (
-    <ul className="space-y-3">
+    <ul className="divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white">
       {items.map((r, i) => {
         const open = openIndex === i;
         const summary = render(r).filter(isPresent).map(String).join(' · ');
         const lock = lockReason ? lockReason(r) : null;
         const editable = canEdit && !lock;
         return (
-          <li key={i} className="rounded-lg border bg-white">
+          <li key={i}>
             <button
               type="button"
               aria-expanded={open}
@@ -820,7 +882,7 @@ function AddEntry({
   const { register, handleSubmit, reset, formState: { errors } } = useForm<Record<string, string>>({ defaultValues: defaults });
   return (
     <form
-      className="grid gap-3 rounded border bg-slate-50 p-3 sm:grid-cols-2"
+      className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
       onSubmit={handleSubmit((v) => {
         const entry: Row = {};
         for (const [k, x] of Object.entries(v)) {
@@ -904,7 +966,7 @@ function MedicalHistoryCard({ initial, canEdit, save }: { initial: MedicalHistor
       {editing ? (
         <MedicalHistoryEditor initial={initial} save={save} onCancel={() => setEditing(false)} />
       ) : (
-        <div className="rounded-lg border bg-white p-4">
+        <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4">
           <dl className="space-y-3 text-sm">
             {MEDICAL_HISTORY_FIELDS.map((f) => (
               <div key={f.name}>
@@ -1011,7 +1073,7 @@ function LabTrendsPanel({ id }: { id: string }) {
     <Panel title={t('ehrTab_labs')}>
       <div className="grid gap-6 md:grid-cols-3">
         {(q.data?.series ?? []).map((s) => (
-          <div key={s.key}>
+          <div key={s.key} className="rounded-lg border border-slate-200 p-4">
             <h4 className="font-semibold">{s.label} {s.unit && <span className="text-sm text-slate-500">({s.unit})</span>}</h4>
             <Sparkline points={s.points} />
             {s.points.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
