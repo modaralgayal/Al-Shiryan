@@ -40,6 +40,7 @@ type Prescription = {
     dispensedByName?: string | null;
     dispensedByPharmacistId?: string | null;
     dispensedByPharmacy?: string | null;
+    dispenses?: { pharmacistName: string | null; pharmacistLicenseId: string | null; pharmacyName: string | null; ts: string }[];
   }[];
 };
 
@@ -440,18 +441,24 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
               {r.doctorFullName && <div className="text-xs text-slate-500">{r.doctorFullName}</div>}
               <ul className="mt-2 space-y-1">
                 {r.items.map((i, idx) => (
-                  <li key={idx} className="flex flex-wrap items-center gap-2 text-slate-700">
-                    <span>{i.drugName ?? '—'}</span>
-                    <span className="text-slate-500">× {i.amount}</span>
-                    <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
-                      {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
-                    </span>
-                    {i.status === 'given' && (i.dispensedByName || i.dispensedByPharmacy) && (
-                      <span className="basis-full pl-0 text-xs text-slate-500">
-                        {i.dispensedByName && <>{t('dispensedBy')}: {i.dispensedByName}</>}
-                        {i.dispensedByPharmacistId && <> · {t('pharmacistId')}: {i.dispensedByPharmacistId}</>}
-                        {i.dispensedByPharmacy && <> · {t('pharmacyName')}: {i.dispensedByPharmacy}</>}
+                  <li key={idx} className="text-slate-700">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span>{i.drugName ?? '—'}</span>
+                      <span className="text-slate-500">× {i.amount}</span>
+                      <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
+                        {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
                       </span>
+                    </div>
+                    {i.dispenses && i.dispenses.length > 0 && (
+                      <ul className="ms-4 mt-0.5 space-y-0.5 text-xs text-slate-500">
+                        {i.dispenses.map((d, di) => (
+                          <li key={di}>
+                            {d.pharmacistName && <>{t('dispensedBy')}: {d.pharmacistName}</>}
+                            {d.pharmacistLicenseId && <> · {t('pharmacistId')}: {d.pharmacistLicenseId}</>}
+                            {d.pharmacyName && <> · {t('pharmacyName')}: {d.pharmacyName}</>}
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </li>
                 ))}

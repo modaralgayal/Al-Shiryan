@@ -68,6 +68,18 @@ const prescriptionItemSchema = prescriptionItemInputSchema.omit({ instructions: 
   dispensedByName: z.string().nullable().optional(),
   dispensedByPharmacistId: z.string().nullable().optional(), // chemical / generic name
   dispensedByPharmacy: z.string().nullable().optional(), // pharmacy or hospital where it was dispensed
+  // Every dispense recorded against this line, oldest first. A partial dispensation can
+  // involve several pharmacies, so the UI lists one entry per dispense.
+  dispenses: z
+    .array(
+      z.object({
+        pharmacistName: z.string().nullable(),
+        pharmacistLicenseId: z.string().nullable(),
+        pharmacyName: z.string().nullable(),
+        ts: z.string(),
+      }),
+    )
+    .optional(),
 });
 export type PrescriptionItem = z.infer<typeof prescriptionItemSchema>;
 

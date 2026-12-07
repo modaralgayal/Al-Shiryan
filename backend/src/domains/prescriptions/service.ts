@@ -35,6 +35,14 @@ type ItemRow = typeof prescriptionItems.$inferSelect & {
   dispensedByName?: string | null;
   dispensedByPharmacistId?: string | null;
   dispensedByPharmacy?: string | null;
+  dispenses?: DispenseEntry[];
+};
+
+type DispenseEntry = {
+  pharmacistName: string | null;
+  pharmacistLicenseId: string | null;
+  pharmacyName: string | null;
+  ts: string;
 };
 
 /**
@@ -80,6 +88,7 @@ export function serialize(rx: PrescriptionRow, items: ItemRow[]): Prescription {
         dispensedByName: it.dispensedByName ?? null,
         dispensedByPharmacistId: it.dispensedByPharmacistId ?? null,
         dispensedByPharmacy: it.dispensedByPharmacy ?? null,
+        dispenses: it.dispenses ?? [],
       }),
     ),
   };
@@ -111,7 +120,31 @@ async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
       dispensedByName: r.dispensedByName,
       dispensedByPharmacistId: r.dispensedByPharmacistId,
       dispensedByPharmacy: r.dispensedByPharmacy,
+      dispenses: [],
     });
+  }
+  // All dispenses for these lines (a partial dispensation can span several pharmacies).
+  const itemIds = [...byItem.keys()];
+  if (itemIds.length > 0) {
+    const dispenseRows = await db
+      .select({
+        itemId: pharmacistDispenses.prescriptionItemId,
+        pharmacistName: pharmacistDispenses.pharmacistName,
+        pharmacistLicenseId: pharmacistDispenses.pharmacistLicenseId,
+        pharmacyName: pharmacistDispenses.pharmacyName,
+        ts: pharmacistDispenses.ts,
+      })
+      .from(pharmacistDispenses)
+      .where(inArray(pharmacistDispenses.prescriptionItemId, itemIds))
+      .orderBy(pharmacistDispenses.ts);
+    for (const d of dispenseRows) {
+      byItem.get(d.itemId)?.dispenses?.push({
+        pharmacistName: d.pharmacistName,
+        pharmacistLicenseId: d.pharmacistLicenseId,
+        pharmacyName: d.pharmacyName,
+        ts: d.ts.toISOString(),
+      });
+    }
   }
   return [...byItem.values()];
 }
