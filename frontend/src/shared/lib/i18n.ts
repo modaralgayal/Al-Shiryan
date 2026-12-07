@@ -261,7 +261,8 @@ const resources = {
       phResearchTitleB: 'Evidence reviews',
       phResearchBodyB: 'Summaries of guidelines and the evidence behind them.',
       phPortalsTitleC: 'Patient information',
-      phPortalsBodyC: 'Plain-language guidance for patients and families.',
+      phPortalsBodyC:
+        'Every patient’s medical and diagnostic history is securely preserved over time. Through a unique Health ID, authorized physicians can access the patient’s medical records, diagnoses, laboratory results, and prescription history, regardless of time or location. This simplifies physicians’ workflow, saves patients valuable time, reduces unnecessary repeat examinations, and supports more accurate clinical decisions and improved patient care.',
       portalMedbaseBody:
         'Medbase is an evidence-based source of the latest accurate and clinically relevant drug information. We support healthcare professionals in making the best decisions possible in drug therapy for improved patient outcomes.',
       portalDuodecimTitle: 'Duodecim',
@@ -688,7 +689,8 @@ const resources = {
       phResearchTitleB: 'مراجعات الأدلة',
       phResearchBodyB: 'ملخصات الإرشادات والأدلة التي تقوم عليها.',
       phPortalsTitleC: 'معلومات المرضى',
-      phPortalsBodyC: 'إرشادات مبسطة للمرضى وعائلاتهم.',
+      phPortalsBodyC:
+        'يُحفظ التاريخ الطبي والتشخيصي لكل مريض بأمان على مدى الوقت. ومن خلال معرّف صحي فريد، يمكن للأطباء المصرّح لهم الوصول إلى السجلات الطبية للمريض وتشخيصاته ونتائج تحاليله المخبرية وسجل وصفاته الدوائية، بغض النظر عن الزمان أو المكان. يُبسّط ذلك سير عمل الأطباء، ويوفر على المرضى وقتاً ثميناً، ويقلل من الفحوصات المتكررة غير الضرورية، ويدعم قرارات سريرية أدق وتحسين الرعاية الصحية للمريض.',
       portalMedbaseBody:
         'Medbase مصدر قائم على الأدلة لأحدث المعلومات الدوائية الدقيقة وذات الصلة السريرية. نساعد الكوادر الصحية على اتخاذ أفضل القرارات الممكنة في العلاج الدوائي لتحسين نتائج المرضى.',
       portalDuodecimTitle: 'Duodecim',
