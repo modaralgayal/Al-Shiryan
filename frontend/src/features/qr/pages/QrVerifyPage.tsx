@@ -10,9 +10,14 @@ type Summary = {
   dateOfBirth: string;
   gender: string;
   age: number | null;
-  allergies: { type: string; substance: string; reaction?: string; severity?: string }[];
-  currentMedications: { name: string; dose?: string; frequency?: string }[];
-  recentPrescriptions: { prescriptionCode: string | null; issuedAt: string; status: string; items: { drugName: string | null }[] }[];
+  recentEncounters: {
+    visitDate: string;
+    facilityName: string | null;
+    symptoms: string | null;
+    diagnosis: string | null;
+    treatment: string | null;
+    followUp: string | null;
+  }[];
 };
 
 type Rx = {
@@ -53,48 +58,42 @@ function Row({ label, value, ltr }: { label: string; value: string; ltr?: boolea
   );
 }
 
+/** Patient QR view: basic patient information and the most recent medical encounters only. */
 function PatientArticle({ summary }: { summary: Summary }) {
   const { t } = useTranslation();
   return (
     <article id="qr-print-area" className="space-y-4 rounded-lg border bg-white p-4 text-sm">
       <p className="text-xs text-slate-500">{t('qrSummaryNote')}</p>
-      <h2 className="text-lg font-semibold">{summary.name}</h2>
-      <p>
-        <span dir="ltr">{summary.patientId}</span> · {summary.age ?? '—'} {t('yearsShort')} · <span dir="ltr">{summary.dateOfBirth}</span>
-      </p>
-      <section>
-        <h3 className="font-semibold">{t('allergies')}</h3>
-        {summary.allergies.length === 0 ? <p>{t('noEntries')}</p> : (
-          <ul className="list-disc ps-5">
-            {summary.allergies.map((a, i) => (
-              <li key={i}>{a.substance}{a.reaction ? ` — ${a.reaction}` : ''}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section>
-        <h3 className="font-semibold">{t('currentMedications')}</h3>
-        {summary.currentMedications.length === 0 ? <p>{t('noEntries')}</p> : (
-          <ul className="list-disc ps-5">
-            {summary.currentMedications.map((m, i) => (
-              <li key={i}>{[m.name, m.dose, m.frequency].filter(Boolean).join(' · ')}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-      <section>
-        <h3 className="font-semibold">{t('electronicPrescriptions')}</h3>
-        {summary.recentPrescriptions.length === 0 ? <p>{t('noEntries')}</p> : (
-          <ul className="space-y-2">
-            {summary.recentPrescriptions.map((r, i) => (
-              <li key={i}>
-                <span dir="ltr">{r.prescriptionCode ?? '—'}</span> · {new Date(r.issuedAt).toLocaleDateString()} · {t(`rxStatus_${r.status}`)}
-                <div className="text-slate-600">{r.items.map((x) => x.drugName ?? '—').join(', ')}</div>
+      <div>
+        <h2 className="text-lg font-semibold">{summary.name}</h2>
+        <dl className="mt-2 grid grid-cols-2 gap-3">
+          <Row label={t('patientIdNumber')} value={summary.patientId} ltr />
+          <Row label={t('dateOfBirth')} value={summary.dateOfBirth} ltr />
+          <Row label={t('age')} value={summary.age !== null ? `${summary.age} ${t('yearsShort')}` : '—'} />
+          <Row label={t('gender')} value={summary.gender ? t(`gender_${summary.gender}`) : '—'} />
+        </dl>
+      </div>
+      {summary.recentEncounters.length > 0 && (
+        <section>
+          <h3 className="font-semibold">{t('ehrTab_encounters')}</h3>
+          <ul className="mt-2 space-y-3">
+            {summary.recentEncounters.map((e, i) => (
+              <li key={i} className="rounded border p-3">
+                <p className="font-medium">
+                  <span dir="ltr">{e.visitDate}</span>
+                  {e.facilityName && <span className="font-normal text-slate-500"> · {e.facilityName}</span>}
+                </p>
+                <dl className="mt-2 grid gap-2">
+                  {e.symptoms && <Row label={t('symptoms')} value={e.symptoms} />}
+                  {e.diagnosis && <Row label={t('diagnosis')} value={e.diagnosis} />}
+                  {e.treatment && <Row label={t('treatment')} value={e.treatment} />}
+                  {e.followUp && <Row label={t('followUp')} value={e.followUp} />}
+                </dl>
               </li>
             ))}
           </ul>
-        )}
-      </section>
+        </section>
+      )}
     </article>
   );
 }

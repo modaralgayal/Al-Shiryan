@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -8,25 +8,30 @@ import { QrLanguageGenerate, type QrLang } from './QrLanguageGenerate';
 
 /**
  * Printable electronic prescription. Two separate templates: English and Arabic.
- * The template is chosen by the current UI language. Doctor ID is NOT printed;
- * the signature shows the doctor's name only. Doctor-facing drug names have the
+ * The template is chosen by the current UI language unless `lang` is passed. Doctor ID is NOT
+ * printed; the signature shows the doctor's name only. Doctor-facing drug names have the
  * manufacturer suffix removed (drugDisplayName); the stored name is never printed here.
+ *
+ * Each medicine line carries its own status (delivered or active) and, when delivered, the
+ * pharmacist name, pharmacy and date of every delivery of that line. A prescription can be
+ * delivered in parts, so lines on the same prescription can differ.
  */
 
 interface Labels {
   title: string;
-  brand: string;
   prescriptionId: string;
   prescriptionDate: string;
   hospital: string;
   doctorName: string;
   doctorContact: string;
   allergies: string;
-  medicines: string;
   drug: string;
   chemicalName: string;
   instructions: string;
   quantity: string;
+  itemStatus: string;
+  statusDelivered: string;
+  statusActive: string;
   patient: string;
   patientId: string;
   patientName: string;
@@ -37,27 +42,27 @@ interface Labels {
   weight: string;
   signature: string;
   notes: string;
-  pharmacistSignature: string;
+  deliveredBy: string;
   pharmacy: string;
-  dispensedOn: string;
-  copyright: string;
+  deliveredOn: string;
   genders: Record<string, string>;
 }
 
 const EN: Labels = {
   title: 'Electronic prescription',
-  brand: 'AORTAIQ',
   prescriptionId: 'Prescription ID',
   prescriptionDate: 'Prescription date',
   hospital: 'Hospital / Clinic',
   doctorName: 'Doctor name',
   doctorContact: 'Doctor contact',
   allergies: 'Drug allergies',
-  medicines: 'Medicines',
   drug: 'Medicine',
   chemicalName: 'Chemical name',
   instructions: 'Instructions',
   quantity: 'Quantity',
+  itemStatus: 'Status',
+  statusDelivered: 'Delivered',
+  statusActive: 'Active',
   patient: 'Patient',
   patientId: 'Patient ID Number',
   patientName: 'Patient name',
@@ -68,27 +73,27 @@ const EN: Labels = {
   weight: 'Weight (kg)',
   signature: 'Electronic signature',
   notes: 'Doctor notes',
-  pharmacistSignature: 'Dispensed by (pharmacist)',
+  deliveredBy: 'Delivered by (pharmacist)',
   pharmacy: 'Pharmacy',
-  dispensedOn: 'Date dispensed',
-  copyright: '© 2026 Alshiryan Alabhar. All rights reserved.',
+  deliveredOn: 'Date delivered',
   genders: { male: 'Male', female: 'Female', other: 'Other', unknown: 'Unknown' },
 };
 
 const AR: Labels = {
   title: 'الوصفة الطبية الالكترونية',
-  brand: 'AORTAIQ',
   prescriptionId: 'رمز الوصفة',
   prescriptionDate: 'تاريخ الوصفة',
   hospital: 'المستشفى / العيادة',
   doctorName: 'اسم الطبيب',
   doctorContact: 'وسيلة تواصل الطبيب',
   allergies: 'الحساسية الدوائية',
-  medicines: 'الأدوية',
   drug: 'الدواء',
   chemicalName: 'الاسم العلمي',
   instructions: 'التعليمات',
   quantity: 'الكمية',
+  itemStatus: 'الحالة',
+  statusDelivered: 'تم التسليم',
+  statusActive: 'نشطة',
   patient: 'المريض',
   patientId: 'الرقم التعريفي للمريض',
   patientName: 'اسم المريض',
@@ -99,40 +104,16 @@ const AR: Labels = {
   weight: 'الوزن (كغم)',
   signature: 'التوقيع الإلكتروني',
   notes: 'ملاحظات الطبيب',
-  pharmacistSignature: 'صرف بواسطة (الصيدلي)',
+  deliveredBy: 'تم التسليم بواسطة (الصيدلي)',
   pharmacy: 'الصيدلية',
-  dispensedOn: 'تاريخ الصرف',
-  copyright: '© 2026 Alshiryan Alabhar. جميع الحقوق محفوظة.',
+  deliveredOn: 'تاريخ التسليم',
   genders: { male: 'ذكر', female: 'أنثى', other: 'أخرى', unknown: 'غير معروف' },
 };
 
 const or = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v));
 
-/**
- * Every dispense on the prescription (partial dispensations can span several pharmacies):
- * pharmacist name, pharmacy and date. The pharmacist ID is deliberately not printed.
- */
-function dispensersOf(rx: Prescription) {
-  const seen = new Set<string>();
-  const out: { name: string; pharmacy: string; date: string }[] = [];
-  for (const it of rx.items) {
-    for (const d of it.dispenses ?? []) {
-      const name = d.pharmacistName ?? '';
-      const pharmacy = d.pharmacyName ?? '';
-      if (!name && !pharmacy) continue;
-      const date = d.ts.slice(0, 10);
-      const key = `${name}|${pharmacy}|${date}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ name, pharmacy, date });
-    }
-  }
-  return out;
-}
-
 function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolean; qr?: ReactNode }) {
   const issued = rx.prescriptionDate ?? rx.issuedAt.slice(0, 10);
-  const dispensers = dispensersOf(rx);
   const gender = rx.patientGender ? (L.genders[rx.patientGender] ?? rx.patientGender) : '';
   return (
     <div
@@ -140,7 +121,7 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
       dir={rtl ? 'rtl' : 'ltr'}
       lang={rtl ? 'ar' : 'en'}
     >
-      {/* No title or brand in the header: the printout is identified by its prescription ID. */}
+      <h1 className="mb-4 text-center text-xl font-semibold">{L.title}</h1>
 
       <div className="grid grid-cols-2 gap-2 text-sm">
         <div>
@@ -205,18 +186,47 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
             <th className="text-start">{L.chemicalName}</th>
             <th className="text-start">{L.instructions}</th>
             <th className="text-start">{L.quantity}</th>
+            <th className="text-start">{L.itemStatus}</th>
           </tr>
         </thead>
         <tbody>
-          {rx.items.map((it, i) => (
-            <tr key={it.id} className="border-b align-top">
-              <td>{i + 1}</td>
-              <td>{it.drugDisplayName ?? it.drugName ?? ''}</td>
-              <td>{or(it.drugMolecule)}</td>
-              <td className="whitespace-pre-line">{or(it.instructions)}</td>
-              <td>{it.amount}</td>
-            </tr>
-          ))}
+          {rx.items.map((it, i) => {
+            const delivered = it.status === 'given';
+            // One entry per delivery of this line (a line can be delivered in several parts).
+            const deliveries = (it.dispenses ?? []).filter((d) => d.pharmacistName || d.pharmacyName);
+            return (
+              <Fragment key={it.id}>
+                <tr className={`align-top ${deliveries.length > 0 ? '' : 'border-b'}`}>
+                  <td>{i + 1}</td>
+                  <td>{it.drugDisplayName ?? it.drugName ?? ''}</td>
+                  <td>{or(it.drugMolecule)}</td>
+                  <td className="whitespace-pre-line">{or(it.instructions)}</td>
+                  <td>{it.amount}</td>
+                  <td className="whitespace-nowrap font-medium">
+                    {delivered ? L.statusDelivered : L.statusActive}
+                  </td>
+                </tr>
+                {deliveries.length > 0 && (
+                  <tr className="border-b">
+                    <td />
+                    <td colSpan={5} className="pb-2 text-xs">
+                      {deliveries.map((d, di) => (
+                        <div key={di}>
+                          {[
+                            d.pharmacistName && `${L.deliveredBy}: ${d.pharmacistName}`,
+                            d.pharmacyName && `${L.pharmacy}: ${d.pharmacyName}`,
+                            d.ts && `${L.deliveredOn}: ${d.ts.slice(0, 10)}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </div>
+                      ))}
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
         </tbody>
       </table>
 
@@ -224,30 +234,8 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
         <p className="mb-6">
           <strong>{L.signature}:</strong> {or(rx.doctorFullName)}
         </p>
-        {dispensers.length > 0 && (
-          <div className="mb-6 space-y-1">
-            {dispensers.map((d, i) => (
-              <p key={i}>
-                <strong>{L.pharmacistSignature}:</strong> {d.name}
-                {d.pharmacy && (
-                  <>
-                    {' · '}
-                    <strong>{L.pharmacy}:</strong> {d.pharmacy}
-                  </>
-                )}
-                {d.date && (
-                  <>
-                    {' · '}
-                    <strong>{L.dispensedOn}:</strong> {d.date}
-                  </>
-                )}
-              </p>
-            ))}
-          </div>
-        )}
       </div>
       {qr}
-      <p className="mt-4 text-xs">{L.copyright}</p>
     </div>
   );
 }
@@ -293,10 +281,22 @@ function ShareQr({ id }: { id: string }) {
   );
 }
 
-/** `shareQr`: add the public QR code (doctor's printed copy). Pharmacists' copies have none. */
-export function PrescriptionPrint({ prescription, shareQr = false }: { prescription: Prescription; shareQr?: boolean }) {
+/**
+ * `shareQr`: add the public QR code (doctor's printed copy). Pharmacists' copies have none.
+ * `lang`: print in this language; defaults to the current UI language.
+ */
+export function PrescriptionPrint({
+  prescription,
+  shareQr = false,
+  lang,
+}: {
+  prescription: Prescription;
+  shareQr?: boolean;
+  lang?: 'en' | 'ar';
+}) {
   const { i18n } = useTranslation();
-  const isAr = (i18n.resolvedLanguage ?? i18n.language ?? '').startsWith('ar');
+  const uiIsAr = (i18n.resolvedLanguage ?? i18n.language ?? '').startsWith('ar');
+  const isAr = lang ? lang === 'ar' : uiIsAr;
   const qr = shareQr ? <ShareQr id={prescription.id} /> : undefined;
   return isAr ? (
     <Template L={AR} rx={prescription} rtl qr={qr} />

@@ -7,7 +7,7 @@ const COPY = {
   en: {
     intro: [
       'The Pharmacist Portal is a dedicated digital gateway designed exclusively for pharmacists. It enables pharmacists to securely access patients’ electronic prescriptions using their unique Health ID or personal identification number.',
-      'Through the portal, pharmacists can review patients’ prescription history, access previous prescriptions, and identify prescriptions that have not yet been fully dispensed.',
+      'Through the portal, pharmacists can review patients’ prescription history, access previous prescriptions, and identify prescriptions that have not yet been fully delivered.',
       'The portal also provides access to additional professional services, including reliable, internationally recognized, evidence-based medical and pharmaceutical information. These resources empower pharmacists to make informed clinical decisions and provide patients with accurate, safe, and scientifically supported pharmaceutical advice.',
     ],
     tagline: ['Empowering pharmacists.', 'Enhancing medication safety.', 'Improving patient care.'],

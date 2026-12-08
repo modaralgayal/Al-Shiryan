@@ -5,24 +5,36 @@ import { audit } from '../../services/auditLog';
 import {
   ageFromDateOfBirth,
   ehrSectionsSchema,
-  type EhrSections,
   type Prescription,
 } from '@aorta-iq/shared';
 import { getPatientRow } from '../patients/service';
-import { loadPatientPrescriptions, type PrescriptionSummary } from '../patients/timeline';
 import { getPrescription, getPrescriptionRow } from '../prescriptions/service';
 import { generateQrToken, hashQrToken, qrStatus, QR_MAX_ATTEMPTS, QR_TOKEN_TTL_MS } from './tokens';
 
-/** Read-only patient summary the patient downloads from a patient QR code. */
+/** How many of the most recent medical encounters the patient QR summary shows. */
+export const QR_RECENT_ENCOUNTER_COUNT = 5;
+
+/** One medical encounter as shown on the patient QR summary (no recorder identity or timestamps). */
+export interface QrEncounter {
+  visitDate: string;
+  facilityName: string | null;
+  symptoms: string | null;
+  diagnosis: string | null;
+  treatment: string | null;
+  followUp: string | null;
+}
+
+/**
+ * Read-only patient summary the patient downloads from a patient QR code: basic patient information
+ * and the most recent medical encounters only.
+ */
 export interface PatientQrSummary {
   name: string;
   patientId: string;
   dateOfBirth: string;
   gender: string;
   age: number | null;
-  allergies: EhrSections['allergies'];
-  currentMedications: EhrSections['currentMedications'];
-  recentPrescriptions: PrescriptionSummary[];
+  recentEncounters: QrEncounter[];
 }
 
 /**
@@ -172,7 +184,17 @@ async function openPatientToken(row: TokenRow, now: Date): Promise<QrSummaryResu
   await audit(null, 'qr_view', 'patients', patient.id, { access: opens });
   const parsed = ehrSectionsSchema.safeParse(patient.sections ?? {});
   const sections = parsed.success ? parsed.data : ehrSectionsSchema.parse({});
-  const recentPrescriptions = await loadPatientPrescriptions(patient.id, 5);
+  const recentEncounters: QrEncounter[] = [...sections.encounters]
+    .sort((a, b) => b.visitDate.localeCompare(a.visitDate))
+    .slice(0, QR_RECENT_ENCOUNTER_COUNT)
+    .map((e) => ({
+      visitDate: e.visitDate,
+      facilityName: e.facilityName ?? null,
+      symptoms: e.symptoms ?? null,
+      diagnosis: e.diagnosis ?? null,
+      treatment: e.treatment ?? null,
+      followUp: e.followUp ?? null,
+    }));
   return {
     ok: true,
     kind: 'patient',
@@ -182,9 +204,7 @@ async function openPatientToken(row: TokenRow, now: Date): Promise<QrSummaryResu
       dateOfBirth: patient.dateOfBirth ?? '',
       gender: patient.gender,
       age: ageFromDateOfBirth(patient.dateOfBirth),
-      allergies: sections.allergies,
-      currentMedications: sections.currentMedications,
-      recentPrescriptions,
+      recentEncounters,
     },
   };
 }

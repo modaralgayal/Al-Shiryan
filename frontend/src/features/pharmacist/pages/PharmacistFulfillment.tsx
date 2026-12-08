@@ -22,12 +22,15 @@ const EMPTY_SIG: Signature = { pharmacistName: '', pharmacistLicenseId: '', phar
 const sigInputClass = 'w-full rounded border px-2 py-1 text-sm';
 
 export default function PharmacistFulfillment() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { user } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   // Prescription whose printable copy is open (shows the dispensing signature).
   const [printId, setPrintId] = useState<string | null>(null);
+  // Language of the printed copy. Defaults to the UI language until the pharmacist picks one.
+  const [printLang, setPrintLang] = useState<'en' | 'ar' | null>(null);
+  const uiLang = (i18n.resolvedLanguage ?? i18n.language ?? '').startsWith('ar') ? 'ar' : 'en';
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
 
@@ -108,7 +111,7 @@ export default function PharmacistFulfillment() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium">{rx.patientName ?? t('unknownPatient')}</span>
                 <span className="text-sm text-slate-500">
-                  {t('prescriptionCode')}: {rx.prescriptionCode ?? rx.id} · {t('status')}: {rx.status}
+                  {t('prescriptionCode')}: {rx.prescriptionCode ?? rx.id} · {t('status')}: {t(`rxStatus_${rx.status}`)}
                 </span>
               </div>
 
@@ -117,7 +120,7 @@ export default function PharmacistFulfillment() {
                 <Info label={t('dateOfBirth')} value={rx.patientDateOfBirth} />
                 <Info label={t('phone')} value={rx.patientContactNumber} />
                 <Info label={t('age')} value={rx.patientAge} />
-                <Info label={t('gender')} value={rx.patientGender} />
+                <Info label={t('gender')} value={rx.patientGender ? t(`gender_${rx.patientGender}`) : null} />
                 <Info label={t('rxForm.weight')} value={rx.patientWeightKg} />
               </dl>
 
@@ -148,7 +151,9 @@ export default function PharmacistFulfillment() {
                       <span className="font-medium">{it.drugName ?? it.drugId}</span>
                       {it.drugMolecule && <span className="text-slate-500"> · {it.drugMolecule}</span>}
                       <span className="text-slate-500"> · {t('amount')} {it.amount}</span>
-                      <span className="ms-2 text-xs text-slate-500">{it.status}</span>
+                      <span className="ms-2 text-xs text-slate-500">
+                        {t(it.status === 'given' ? 'rxItemGiven' : 'rxItemPending')}
+                      </span>
                       {it.instructions && <p className="whitespace-pre-line text-slate-600">{it.instructions}</p>}
                       {it.status === 'given' && it.dispensedByName && (
                         <p className="mt-1 text-xs text-slate-600">
@@ -217,10 +222,28 @@ export default function PharmacistFulfillment() {
               </button>
               {printId === rx.id && (
                 <div className="mt-4">
-                  <button type="button" onClick={() => window.print()} className="mb-2 rounded border px-3 py-1 text-sm">
-                    {t('print')}
-                  </button>
-                  <PrescriptionPrint prescription={rx} />
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => window.print()} className="rounded border px-3 py-1 text-sm">
+                      {t('print')}
+                    </button>
+                    <div className="inline-flex overflow-hidden rounded border text-sm" role="group" aria-label="Print language">
+                      {(['en', 'ar'] as const).map((l) => {
+                        const active = (printLang ?? uiLang) === l;
+                        return (
+                          <button
+                            key={l}
+                            type="button"
+                            aria-pressed={active}
+                            onClick={() => setPrintLang(l)}
+                            className={`px-3 py-1 ${active ? 'bg-brand-700 text-white' : 'bg-white text-slate-700'}`}
+                          >
+                            {l === 'en' ? 'English' : 'العربية'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <PrescriptionPrint prescription={rx} lang={printLang ?? uiLang} />
                 </div>
               )}
             </div>
