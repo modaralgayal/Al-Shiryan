@@ -383,15 +383,19 @@ export default function PrescriptionWriter() {
               <div key={i} className="space-y-2 rounded border bg-white p-3">
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
+                    <span className="mb-1 block text-xs leading-4 text-slate-600">{t('rxForm.drugLabel')}</span>
                     <DrugAutocomplete
                       key={it.drug?.id ?? `new-${i}`}
                       value={it.drug}
                       onSelect={(d) => updateItem(i, { drug: d })}
                     />
                   </div>
-                  <label className="w-24 shrink-0 text-xs text-slate-600">
-                    {t('rxForm.quantity')}
+                  <div className="w-24 shrink-0">
+                    <label htmlFor={`rx-qty-${i}`} className="mb-1 block text-xs leading-4 text-slate-600">
+                      {t('rxForm.quantity')}
+                    </label>
                     <input
+                      id={`rx-qty-${i}`}
                       type="text"
                       inputMode="numeric"
                       autoComplete="off"
@@ -399,12 +403,12 @@ export default function PrescriptionWriter() {
                       value={it.amount}
                       onChange={(e) => updateItem(i, { amount: e.target.value.replace(/\D/g, '') })}
                       aria-invalid={attempted && !isValidQuantity(it.amount)}
-                      className="mt-1 w-full rounded border px-2 py-1.5 text-sm text-slate-900"
+                      className="w-full rounded border px-3 py-2 text-slate-900"
                     />
                     {attempted && !isValidQuantity(it.amount) && (
-                      <span className="mt-1 block text-red-600">{t('rxForm.quantityInvalid')}</span>
+                      <span className="mt-1 block text-xs text-red-600">{t('rxForm.quantityInvalid')}</span>
                     )}
-                  </label>
+                  </div>
                 </div>
                 <textarea
                   value={it.instructions}
