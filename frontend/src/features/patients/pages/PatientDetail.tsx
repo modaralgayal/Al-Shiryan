@@ -466,7 +466,7 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
                   <li key={idx} className="py-2 text-slate-700">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-slate-900">{i.drugName ?? '—'}</span>
-                      <span className="text-slate-500">× {i.amount}</span>
+                      <span className="text-slate-500">{t('amount')} {i.amount}</span>
                       <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
                         {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
                       </span>

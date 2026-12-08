@@ -16,12 +16,18 @@ import { PatientAutocomplete } from '../../../shared/components/PatientAutocompl
 import { PrescriptionPrint } from '../../../shared/components/PrescriptionPrint';
 import { usePersistedState, clearDrafts } from '../../../shared/lib/usePersistedState';
 
-/** One medication line: a drug, its own instructions (dose is written inside them), and a quantity. */
+/**
+ * One medication line: a drug, its quantity, and its own instructions (dose is written inside them).
+ * `amount` is a string while typing so the input stays controlled; it is converted on submit.
+ */
 interface Item {
   drug: Drug | null;
   instructions: string;
-  amount: number;
+  amount: string;
 }
+
+/** A quantity is a whole number of 1 or more. Digits only; no decimals, signs or letters. */
+const isValidQuantity = (v: string | number) => /^[1-9]\d*$/.test(String(v));
 
 /** Patient fields. Strings so the inputs stay controlled. Filled by hand, or copied from a linked record. */
 interface PatientFields {
@@ -44,7 +50,7 @@ const EMPTY_PATIENT: PatientFields = {
   patientWeightKg: '',
 };
 
-const EMPTY_ITEM: Item = { drug: null, instructions: '', amount: 1 };
+const EMPTY_ITEM: Item = { drug: null, instructions: '', amount: '1' };
 
 /** Patient record as returned by GET /api/patients/:id (EHR). Only the fields the writer uses. */
 interface PatientRecord {
@@ -228,7 +234,7 @@ export default function PrescriptionWriter() {
               createdAt: '',
             } as Drug,
             instructions: it.instructions ?? '',
-            amount: it.amount,
+            amount: String(it.amount),
           }))
         : [EMPTY_ITEM],
     );
@@ -294,7 +300,12 @@ export default function PrescriptionWriter() {
       drugAllergies: strOrUndef(drugAllergies),
       items: items
         .filter((it) => it.drug)
-        .map((it) => ({ drugId: it.drug!.id, instructions: strOrUndef(it.instructions), amount: it.amount })),
+        .map((it) => ({
+          drugId: it.drug!.id,
+          instructions: strOrUndef(it.instructions),
+          // An invalid quantity becomes NaN and fails the schema, so the form shows the error.
+          amount: isValidQuantity(it.amount) ? Number(it.amount) : NaN,
+        })),
     };
     // Revise keeps the original patient snapshot on the server, so no patient fields are sent.
     const parsed = isRevise
@@ -370,11 +381,31 @@ export default function PrescriptionWriter() {
           <div className="mt-1 space-y-3 rounded-md border border-slate-300 bg-slate-50 p-3">
             {items.map((it, i) => (
               <div key={i} className="space-y-2 rounded border bg-white p-3">
-                <DrugAutocomplete
-                  key={it.drug?.id ?? `new-${i}`}
-                  value={it.drug}
-                  onSelect={(d) => updateItem(i, { drug: d })}
-                />
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <DrugAutocomplete
+                      key={it.drug?.id ?? `new-${i}`}
+                      value={it.drug}
+                      onSelect={(d) => updateItem(i, { drug: d })}
+                    />
+                  </div>
+                  <label className="w-24 shrink-0 text-xs text-slate-600">
+                    {t('rxForm.quantity')}
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      dir="ltr"
+                      value={it.amount}
+                      onChange={(e) => updateItem(i, { amount: e.target.value.replace(/\D/g, '') })}
+                      aria-invalid={attempted && !isValidQuantity(it.amount)}
+                      className="mt-1 w-full rounded border px-2 py-1.5 text-sm text-slate-900"
+                    />
+                    {attempted && !isValidQuantity(it.amount) && (
+                      <span className="mt-1 block text-red-600">{t('rxForm.quantityInvalid')}</span>
+                    )}
+                  </label>
+                </div>
                 <textarea
                   value={it.instructions}
                   onChange={(e) => updateItem(i, { instructions: e.target.value })}
