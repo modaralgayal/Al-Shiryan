@@ -32,20 +32,21 @@ export default function PrivacyStatement() {
       }
     };
 
+    const role = user?.role === 'pharmacist' ? 'Pharmacist' : 'Doctor';
+    const termsKey = role === 'Pharmacist' ? 'termsPharmacistP' : 'termsDoctorP';
+    const paragraphs = [1, 2, 3, 4, 5, 6].map((n) => t(`${termsKey}${n}`));
+
     return (
       <article className="mx-auto max-w-3xl">
-        <h1 className="text-3xl font-bold text-slate-900">{t('privacyStaffTitle')}</h1>
+        <h1 className="text-3xl font-bold text-slate-900">
+          {t(role === 'Pharmacist' ? 'termsPharmacistTitle' : 'termsDoctorTitle')}
+        </h1>
         <p className="mt-2 text-slate-500">{t('privacyStaffLead')}</p>
 
-        <div className="mt-8 space-y-6 leading-relaxed text-slate-700">
-          <section>
-            <h2 className="font-semibold text-slate-900">{t('privacyCopyrightTitle')}</h2>
-            <p className="mt-2">{t('privacyCopyrightBody')}</p>
-          </section>
-          <section>
-            <h2 className="font-semibold text-slate-900">{t('privacyConfidentialityTitle')}</h2>
-            <p className="mt-2">{t('privacyConfidentialityBody')}</p>
-          </section>
+        <div className="mt-8 space-y-4 leading-relaxed text-slate-700">
+          {paragraphs.map((text, i) => (
+            <p key={i}>{text}</p>
+          ))}
         </div>
 
         <div className="mt-8 space-y-3">
