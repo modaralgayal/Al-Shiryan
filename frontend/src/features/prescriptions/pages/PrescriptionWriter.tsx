@@ -570,7 +570,7 @@ export default function PrescriptionWriter() {
             onClick={() => {
               clearDrafts(draftKey);
               if (window.history.length > 1) navigate(-1);
-              else navigate('/patient-prescriptions');
+              else navigate(patientId ? `/patients/${patientId}` : '/patients');
             }}
             className="rounded-md border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
           >

@@ -22,7 +22,8 @@ const PORTAL_NAV = [
 const WORKSPACE_NAV = [
   { to: '/', key: 'dashboard', roles: ['doctor'] as const },
   { to: '/patients', key: 'patients', roles: ['doctor', 'admin'] as const },
-  { to: '/patient-prescriptions', key: 'findPatient', roles: ['doctor', 'admin'] as const },
+  // Doctors reach prescriptions from the EHR chart. Admins keep this as their oversight view.
+  { to: '/patient-prescriptions', key: 'findPatient', roles: ['admin'] as const },
   { to: '/prescriptions/new', key: 'writePrescription', roles: ['doctor'] as const },
   { to: '/fulfill', key: 'fulfill', roles: ['pharmacist'] as const },
   { to: '/admin', key: 'adminPanel', roles: ['admin'] as const },

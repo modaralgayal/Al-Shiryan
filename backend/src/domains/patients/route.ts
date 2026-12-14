@@ -39,7 +39,7 @@ patientsRouter.get('/:id', asyncRoute(async (req, res) => {
   if (!row) return res.status(404).json({ error: 'not_found' });
   await audit(req.user!.id, 'patient_view', 'patients', row.id, { patientId: row.patientId });
   const patient = toPatientView(row);
-  const electronicPrescriptions = await loadPatientPrescriptions(row.id);
+  const electronicPrescriptions = await loadPatientPrescriptions(row.id, req.user!.id);
   res.json({ patient, electronicPrescriptions });
 }));
 

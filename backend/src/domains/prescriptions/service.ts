@@ -6,6 +6,7 @@ import { createPatient } from '../patients/service';
 import {
   ageFromDateOfBirth,
   displayDrugName,
+  isWithinPrescriptionDeleteWindow,
   patientCreateSchema,
   type PrescriptionCreate,
   type PrescriptionRevise,
@@ -357,7 +358,7 @@ export async function cancelPrescription(id: string, actorId: string) {
   return rx;
 }
 
-type DeleteResult = 'deleted' | 'not_found' | 'forbidden' | 'already_dispensed';
+type DeleteResult = 'deleted' | 'not_found' | 'forbidden' | 'window_closed' | 'already_dispensed';
 
 /**
  * Soft-delete a prescription (sets deleted_at; the row is kept for audit). Only the
@@ -371,6 +372,7 @@ export async function deletePrescription(id: string, actorId: string): Promise<D
     .limit(1);
   if (!rx) return 'not_found';
   if (rx.doctorId !== actorId) return 'forbidden';
+  if (!isWithinPrescriptionDeleteWindow(rx.issuedAt)) return 'window_closed';
   const items = await db.select().from(prescriptionItems).where(eq(prescriptionItems.prescriptionId, id));
   if (items.some((it) => it.status === 'given')) return 'already_dispensed';
   await db.update(prescriptions).set({ deletedAt: new Date() }).where(eq(prescriptions.id, id));

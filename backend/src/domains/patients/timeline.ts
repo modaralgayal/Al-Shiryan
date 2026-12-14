@@ -1,6 +1,7 @@
 import { db } from '../../db/client';
 import { prescriptions, prescriptionItems, drugs, pharmacistDispenses } from '../../db/schema';
 import { eq, and, isNull, desc, inArray } from 'drizzle-orm';
+import { isWithinPrescriptionDeleteWindow } from '@aorta-iq/shared';
 
 /** Read-only summary of an electronic prescription, as shown in the EHR. */
 export interface PrescriptionSummary {
@@ -9,6 +10,14 @@ export interface PrescriptionSummary {
   status: string;
   issuedAt: string;
   doctorFullName: string | null;
+  hospitalName: string | null;
+  doctorContactNumber: string | null;
+  drugAllergies: string | null;
+  notes: string | null;
+  /** Whether the prescription carries an electronic signature. The signature value itself is never sent. */
+  signed: boolean;
+  /** True only when the viewing doctor wrote it, it is inside the 24-hour window, and nothing is dispensed. */
+  canDelete: boolean;
   items: {
     drugName: string | null;
     amount: number;
@@ -25,8 +34,11 @@ export interface DispenseEntry {
   ts: string;
 }
 
-/** Loads a patient's electronic prescriptions (newest first) with drug names joined in. */
-export async function loadPatientPrescriptions(patientId: string, limit?: number): Promise<PrescriptionSummary[]> {
+/**
+ * Loads a patient's electronic prescriptions (newest first) with drug names joined in.
+ * `viewerId` marks which rows the viewing doctor may delete; the prescriber's own ID is never returned.
+ */
+export async function loadPatientPrescriptions(patientId: string, viewerId?: string, limit?: number): Promise<PrescriptionSummary[]> {
   const rxRows = await db
     .select({
       id: prescriptions.id,
@@ -34,6 +46,12 @@ export async function loadPatientPrescriptions(patientId: string, limit?: number
       status: prescriptions.status,
       issuedAt: prescriptions.issuedAt,
       doctorFullName: prescriptions.doctorFullName,
+      doctorId: prescriptions.doctorId,
+      hospitalName: prescriptions.hospitalName,
+      doctorContactNumber: prescriptions.doctorContactNumber,
+      drugAllergies: prescriptions.drugAllergies,
+      notes: prescriptions.notes,
+      electronicSignature: prescriptions.electronicSignature,
     })
     .from(prescriptions)
     .where(and(eq(prescriptions.patientId, patientId), isNull(prescriptions.deletedAt)))
@@ -86,6 +104,17 @@ export async function loadPatientPrescriptions(patientId: string, limit?: number
     status: rx.status,
     issuedAt: rx.issuedAt.toISOString(),
     doctorFullName: rx.doctorFullName,
+    hospitalName: rx.hospitalName,
+    doctorContactNumber: rx.doctorContactNumber,
+    drugAllergies: rx.drugAllergies,
+    notes: rx.notes,
+    signed: Boolean(rx.electronicSignature),
+    // Same rule as deletePrescription: the prescribing doctor only, inside the window, nothing dispensed.
+    canDelete:
+      viewerId !== undefined &&
+      rx.doctorId === viewerId &&
+      isWithinPrescriptionDeleteWindow(rx.issuedAt) &&
+      !itemRows.some((i) => i.prescriptionId === rx.id && i.status === 'given'),
     items: itemRows
       .filter((i) => i.prescriptionId === rx.id)
       .map((i) => ({

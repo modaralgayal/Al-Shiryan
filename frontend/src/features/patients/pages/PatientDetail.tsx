@@ -1,5 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -33,6 +33,14 @@ type Prescription = {
   status: string;
   issuedAt: string;
   doctorFullName: string | null;
+  hospitalName?: string | null;
+  doctorContactNumber?: string | null;
+  drugAllergies?: string | null;
+  notes?: string | null;
+  /** Whether the prescription carries an electronic signature. */
+  signed?: boolean;
+  /** The viewing doctor wrote this prescription and nothing is dispensed yet. Set by the server. */
+  canDelete?: boolean;
   items: {
     drugName: string | null;
     amount: number;
@@ -54,58 +62,60 @@ type MedicalHistory = {
 
 type LabSeries = { key: string; label: string; unit: string | null; points: { date: string; value: number }[] };
 
-const TABS = ['info', 'encounters', 'allergies', 'medications', 'reports', 'labs', 'qr'] as const;
+// Seven flat tabs reduced to six. Summary is the landing view; allergies sit with medications,
+// and lab trends sit with results, so each fact has one home.
+const TABS = ['summary', 'visits', 'medications', 'results', 'profile', 'qr'] as const;
 type Tab = (typeof TABS)[number];
 
 const ENCOUNTER_FIELDS: FieldSpec[] = [
-                { name: 'facilityName', label: 'hospitalName', required: true },
-                { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
-                { name: 'symptoms', label: 'symptoms', multiline: true, wide: true },
-                { name: 'diagnosis', label: 'diagnosis', multiline: true, wide: true },
-                { name: 'treatment', label: 'treatment', multiline: true, wide: true },
-                { name: 'clinicalNotes', label: 'clinicalNotes', multiline: true, wide: true },
-                { name: 'followUp', label: 'followUp', multiline: true, wide: true },
-              ];
+  { name: 'facilityName', label: 'hospitalName', required: true },
+  { name: 'visitDate', label: 'visitDate', type: 'date', required: true },
+  { name: 'symptoms', label: 'symptoms', multiline: true, wide: true },
+  { name: 'diagnosis', label: 'diagnosis', multiline: true, wide: true },
+  { name: 'treatment', label: 'treatment', multiline: true, wide: true },
+  { name: 'clinicalNotes', label: 'clinicalNotes', multiline: true, wide: true },
+  { name: 'followUp', label: 'followUp', multiline: true, wide: true },
+];
 
 const ALLERGY_FIELDS: FieldSpec[] = [
-                { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
-                { name: 'substance', label: 'substance', required: true },
-                { name: 'reaction', label: 'reaction', multiline: true, wide: true },
-                { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
-              ];
+  { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
+  { name: 'substance', label: 'substance', required: true },
+  { name: 'reaction', label: 'reaction', multiline: true, wide: true },
+  { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
+];
 
 // Name is optional, and every box is large: doctors may need room for full context.
 const MEDICATION_FIELDS: FieldSpec[] = [
-                { name: 'name', label: 'medicationName', multiline: true, wide: true },
-                { name: 'dose', label: 'dose', multiline: true, wide: true },
-                { name: 'frequency', label: 'frequency', multiline: true, wide: true },
-                { name: 'startDate', label: 'startDate', type: 'date', wide: true },
-                { name: 'notes', label: 'notes', multiline: true, wide: true },
-              ];
+  { name: 'name', label: 'medicationName', multiline: true, wide: true },
+  { name: 'dose', label: 'dose', multiline: true, wide: true },
+  { name: 'frequency', label: 'frequency', multiline: true, wide: true },
+  { name: 'startDate', label: 'startDate', type: 'date', wide: true },
+  { name: 'notes', label: 'notes', multiline: true, wide: true },
+];
 
 const LAB_FIELDS: FieldSpec[] = [
-                { name: 'facilityName', label: 'hospitalName', required: true },
-                { name: 'testName', label: 'testName', required: true },
-                { name: 'value', label: 'value', type: 'number' },
-                { name: 'unit', label: 'unit' },
-                { name: 'result', label: 'resultText' },
-                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
-              ];
+  { name: 'facilityName', label: 'hospitalName', required: true },
+  { name: 'testName', label: 'testName', required: true },
+  { name: 'value', label: 'value', type: 'number' },
+  { name: 'unit', label: 'unit' },
+  { name: 'result', label: 'resultText' },
+  { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
+];
 
 const RADIOLOGY_FIELDS: FieldSpec[] = [
-                { name: 'facilityName', label: 'hospitalName', required: true },
-                { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
-                { name: 'bodyPart', label: 'bodyPart' },
-                { name: 'report', label: 'report', multiline: true, wide: true },
-                { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
-              ];
+  { name: 'facilityName', label: 'hospitalName', required: true },
+  { name: 'modality', label: 'modality', type: 'select', options: ['xray', 'ct', 'mri', 'ultrasound', 'other'], required: true },
+  { name: 'bodyPart', label: 'bodyPart' },
+  { name: 'report', label: 'report', multiline: true, wide: true },
+  { name: 'reportedAt', label: 'reportedAt', type: 'date', required: true },
+];
 
 export default function PatientDetail() {
   const { id = '' } = useParams();
   const { t } = useTranslation();
   const { user } = useAuth();
   const canWrite = user?.role === 'doctor';
-  const [tab, setTab] = useState<Tab>('info');
+  const [tab, setTab] = useState<Tab>('summary');
 
   const detail = useQuery({
     queryKey: ['patient', id],
@@ -150,7 +160,23 @@ export default function PatientDetail() {
               <HeaderStat label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
             </dl>
           </div>
-          {!canWrite && (
+          {canWrite ? (
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to={`/prescriptions/new?patient=${p.id}`}
+                className="rounded-md bg-brand-700 px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+              >
+                {t('writePrescription')}
+              </Link>
+              <button
+                type="button"
+                onClick={() => setTab('visits')}
+                className="rounded-md border border-brand-700 px-4 py-2 text-sm font-medium text-brand-700 hover:bg-brand-50"
+              >
+                {t('addVisit')}
+              </button>
+            </div>
+          ) : (
             <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700">{t('readOnlyRecord')}</p>
           )}
         </div>
@@ -172,24 +198,16 @@ export default function PatientDetail() {
         ))}
       </nav>
 
-      {tab === 'info' && (
+      {tab === 'summary' && <SummaryPanel p={p} rx={rx} onOpen={setTab} />}
+
+      {tab === 'profile' && (
         <div className="grid items-start gap-6 lg:grid-cols-2">
-          <Panel title={t('ehrTab_info')}>
-            <dl className="grid gap-4 text-sm sm:grid-cols-2">
-              <Field label={t('name')} value={p.name} />
-              <Field label={t('patientId')} value={<span dir="ltr">{p.patientId}</span>} />
-              <Field label={t('age')} value={p.age ?? null} />
-              <Field label={t('gender')} value={p.gender ? t(`gender_${p.gender}`) : null} />
-              <Field label={t('dateOfBirth')} value={<span dir="ltr">{p.dateOfBirth}</span>} />
-              <Field label={t('contactNumber')} value={<span dir="ltr">{p.contactNumber}</span>} />
-            </dl>
-            <Subsection title={t('editPatientDetails')}>
-              <DemographicsForm
-                initial={{ name: p.name, gender: p.gender, dateOfBirth: p.dateOfBirth, contactNumber: p.contactNumber }}
-                disabled={!canWrite}
-                save={demoSave}
-              />
-            </Subsection>
+          <Panel title={t('editPatientDetails')}>
+            <DemographicsForm
+              initial={{ name: p.name, gender: p.gender, dateOfBirth: p.dateOfBirth, contactNumber: p.contactNumber }}
+              disabled={!canWrite}
+              save={demoSave}
+            />
           </Panel>
           <Panel title={t('medicalHistory')}>
             <MedicalHistoryCard initial={p.medicalHistory ?? {}} canEdit={canWrite} save={mhSave} />
@@ -197,100 +215,74 @@ export default function PatientDetail() {
         </div>
       )}
 
-      {tab === 'encounters' && (
-        <Panel title={t('ehrTab_encounters')}>
+      {tab === 'visits' && (
+        <div className="space-y-6">
           <SaveStatus mutation={patch} />
-          {canWrite && (
-            <AddEntryDisclosure
+          <Panel title={t('ehrTab_visits')}>
+            {canWrite && <AddEntryDisclosure fields={ENCOUNTER_FIELDS} pending={patch.isPending} onAdd={(v) => addTo('encounters', v)} />}
+            <EditableItems
+              canEdit={canWrite}
+              items={p.encounters ?? []}
               fields={ENCOUNTER_FIELDS}
+              empty={t('noEntries')}
+              render={(e) => [e.facilityName, e.visitDate, e.diagnosis, e.symptoms]}
+              lockReason={(e) => entryLockReason(e, { authorOnly: true, userId: user?.id })}
               pending={patch.isPending}
-              onAdd={(v) => addTo('encounters', v)}
+              onSave={(i, v) => updateAt('encounters', i, v)}
             />
-          )}
-          <EditableItems
-            canEdit={canWrite}
-            items={p.encounters ?? []}
-            fields={ENCOUNTER_FIELDS}
-            empty={t('noEntries')}
-            render={(e) => [e.facilityName, e.visitDate, e.diagnosis, e.symptoms]}
-            lockReason={(e) => entryLockReason(e, { authorOnly: true, userId: user?.id })}
-           
-            pending={patch.isPending}
-            onSave={(i, v) => updateAt('encounters', i, v)}
-          />
-        </Panel>
-      )}
-
-      {tab === 'allergies' && (
-        <Panel title={t('ehrTab_allergies')}>
-          <SaveStatus mutation={patch} />
-          {canWrite && (
-            <AddEntryDisclosure
-              fields={ALLERGY_FIELDS}
-              pending={patch.isPending}
-              onAdd={(v) => addTo('allergies', v)}
-            />
-          )}
-          <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} lockReason={(a) => entryLockReason(a)} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
-        </Panel>
+          </Panel>
+        </div>
       )}
 
       {tab === 'medications' && (
-        <Panel title={t('ehrTab_medications')}>
+        <div className="space-y-6">
           <SaveStatus mutation={patch} />
-          {canWrite && (
-            <AddEntryDisclosure
-              fields={MEDICATION_FIELDS}
-              pending={patch.isPending}
-              onAdd={(v) => addTo('currentMedications', v)}
-            />
-          )}
-          <EditableItems canEdit={canWrite} items={p.currentMedications ?? []} fields={MEDICATION_FIELDS} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} lockReason={(m) => entryLockReason(m)} pending={patch.isPending} onSave={(i, v) => updateAt('currentMedications', i, v)} />
 
-          <Subsection title={t('electronicPrescriptions')}>
-            <PrescriptionHistory prescriptions={rx} />
-          </Subsection>
-        </Panel>
+          <Panel title={t('ehrTab_allergies')}>
+            {canWrite && <AddEntryDisclosure fields={ALLERGY_FIELDS} pending={patch.isPending} onAdd={(v) => addTo('allergies', v)} />}
+            <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} lockReason={(a) => entryLockReason(a)} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
+          </Panel>
+
+          <Panel title={t('currentMedications')}>
+            {canWrite && <AddEntryDisclosure fields={MEDICATION_FIELDS} pending={patch.isPending} onAdd={(v) => addTo('currentMedications', v)} />}
+            <EditableItems canEdit={canWrite} items={p.currentMedications ?? []} fields={MEDICATION_FIELDS} empty={t('noEntries')} render={(m) => [m.name, m.dose, m.frequency]} lockReason={(m) => entryLockReason(m)} pending={patch.isPending} onSave={(i, v) => updateAt('currentMedications', i, v)} />
+          </Panel>
+
+          <Panel title={t('electronicPrescriptions')}>
+            <PrescriptionHistory prescriptions={rx} patientId={id} canWrite={canWrite} />
+          </Panel>
+        </div>
       )}
 
-      {tab === 'reports' && (
-        <Panel title={t('ehrTab_reports')}>
+      {tab === 'results' && (
+        <div className="space-y-6">
           <SaveStatus mutation={patch} />
-          <Subsection title={t('labResults')}>
-            {canWrite && (
-              <AddEntryDisclosure
-                fields={LAB_FIELDS}
-                numeric={['value']}
-                pending={patch.isPending}
-                onAdd={(v) => addTo('labTests', v)}
-              />
-            )}
+
+          <Panel title={t('ehrTab_labs')}>
+            <LabTrends id={id} />
+          </Panel>
+
+          <Panel title={t('labResults')}>
+            {canWrite && <AddEntryDisclosure fields={LAB_FIELDS} numeric={['value']} pending={patch.isPending} onAdd={(v) => addTo('labTests', v)} />}
             <EditableItems canEdit={canWrite} items={p.labTests ?? []} fields={LAB_FIELDS} numeric={['value']} empty={t('noEntries')} render={(l) => [l.facilityName, l.testName, l.value ?? l.result, l.unit, l.reportedAt]} lockReason={(l) => entryLockReason(l)} pending={patch.isPending} onSave={(i, v) => updateAt('labTests', i, v)} />
-          </Subsection>
+          </Panel>
 
-          <Subsection title={t('radiology')}>
-            {canWrite && (
-              <AddEntryDisclosure
-                fields={RADIOLOGY_FIELDS}
-                pending={patch.isPending}
-                onAdd={(v) => addTo('radiology', v)}
-              />
-            )}
+          <Panel title={t('radiology')}>
+            {canWrite && <AddEntryDisclosure fields={RADIOLOGY_FIELDS} pending={patch.isPending} onAdd={(v) => addTo('radiology', v)} />}
             <EditableItems canEdit={canWrite} items={p.radiology ?? []} fields={RADIOLOGY_FIELDS} empty={t('noEntries')} render={(r) => [r.facilityName, r.modality, r.bodyPart, r.reportedAt]} lockReason={(r) => entryLockReason(r)} pending={patch.isPending} onSave={(i, v) => updateAt('radiology', i, v)} />
-          </Subsection>
+          </Panel>
 
-          <Subsection title={t('documents')}>
+          <Panel title={t('documents')}>
             <DocumentsSection
               documents={p.documents ?? []}
               canWrite={canWrite}
               pending={patch.isPending}
               onAdd={(entry) => addTo('documents', entry)}
             />
-          </Subsection>
-        </Panel>
+          </Panel>
+        </div>
       )}
 
-      {tab === 'labs' && <LabTrendsPanel id={id} />}
       {tab === 'qr' && canWrite && <QrPanel id={id} />}
 
     </div>
@@ -411,6 +403,24 @@ function DocumentsSection({
   );
 }
 
+/** Why a prescription delete was refused, as a sentence. Anything unexpected gets the generic save error. */
+function deleteErrorKey(err: unknown): string {
+  const code = err instanceof ApiError ? err.code : '';
+  if (code === 'window_closed') return 'deleteWindowClosed';
+  if (code === 'already_dispensed') return 'deleteDispensed';
+  return 'saveFailed';
+}
+
+/** One labelled prescription field. Same fields the old Find Patient card showed. */
+function RxDetail({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd className="whitespace-pre-wrap break-words text-slate-900">{value}</dd>
+    </div>
+  );
+}
+
 const RX_BADGE: Record<string, string> = {
   active: 'bg-green-100 text-green-700',
   partial: 'bg-amber-100 text-amber-700',
@@ -422,8 +432,29 @@ const RX_BADGE: Record<string, string> = {
  * The patient's full electronic prescription history, newest first. Each prescription is badged
  * Active (nothing dispensed yet), Partly dispensed, Dispensed or Cancelled, with per-item progress.
  */
-function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] }) {
+function PrescriptionHistory({
+  prescriptions,
+  patientId,
+  canWrite,
+}: {
+  prescriptions: Prescription[];
+  patientId: string;
+  canWrite: boolean;
+}) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  // Delete is a two-step action on each card. The server allows it only for the prescribing doctor,
+  // and only before anything is dispensed; `canDelete` mirrors the first rule so the button only appears when it can work.
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const deleteRx = useMutation({
+    mutationFn: (rxId: string) => api.del(`/api/prescriptions/${rxId}`),
+    onSuccess: () => {
+      setConfirmId(null);
+      qc.invalidateQueries({ queryKey: ['patient', patientId] });
+    },
+  });
+
   if (prescriptions.length === 0) return <p className="text-sm text-slate-500">{t('noEntries')}</p>;
 
   const counts: Record<string, number> = {};
@@ -461,6 +492,13 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
                   <span>{t('rxGivenCount', { given, total: r.items.length })}</span>
                 )}
               </div>
+              <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+                {r.hospitalName && <RxDetail label={t('hospitalName')} value={r.hospitalName} />}
+                {r.doctorContactNumber && <RxDetail label={t('doctorContact')} value={<span dir="ltr">{r.doctorContactNumber}</span>} />}
+                {r.drugAllergies && <RxDetail label={t('drugAllergies')} value={r.drugAllergies} />}
+                {r.notes && <RxDetail label={t('notes')} value={r.notes} />}
+                <RxDetail label={t('signature')} value={r.signed ? `✓ ${t('signed')}` : t('notSigned')} />
+              </dl>
               <ul className="mt-3 divide-y divide-slate-100 border-t border-slate-100 text-sm">
                 {r.items.map((i, idx) => (
                   <li key={idx} className="py-2 text-slate-700">
@@ -488,11 +526,211 @@ function PrescriptionHistory({ prescriptions }: { prescriptions: Prescription[] 
                   </li>
                 ))}
               </ul>
+
+              {canWrite && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/prescriptions/new?patient=${patientId}&copy=${r.id}`)}
+                    className="rounded border px-3 py-1 text-sm hover:bg-slate-50"
+                  >
+                    {t('renew')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/prescriptions/new?revise=${r.id}&patient=${patientId}`)}
+                    className="rounded border px-3 py-1 text-sm hover:bg-slate-50"
+                  >
+                    {t('updateRx')}
+                  </button>
+                  {r.canDelete &&
+                    (confirmId === r.id ? (
+                      <span className="flex flex-wrap items-center gap-2 rounded border border-red-200 bg-red-50 px-3 py-1 text-sm">
+                        <span className="text-red-700">{t('confirmDeleteRx')}</span>
+                        <button
+                          type="button"
+                          disabled={deleteRx.isPending}
+                          onClick={() => deleteRx.mutate(r.id)}
+                          className="rounded bg-red-600 px-3 py-1 text-white disabled:opacity-50"
+                        >
+                          {t('yesDelete')}
+                        </button>
+                        <button type="button" onClick={() => setConfirmId(null)} className="rounded border px-3 py-1">
+                          {t('cancel')}
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmId(r.id)}
+                        className="rounded border border-red-200 px-3 py-1 text-sm text-red-600 hover:bg-red-50"
+                      >
+                        {t('deleteRx')}
+                      </button>
+                    ))}
+                  {deleteRx.isError && confirmId === r.id && (
+                    <p role="alert" className="w-full text-sm text-red-600">
+                      {t(deleteErrorKey(deleteRx.error))}
+                    </p>
+                  )}
+                </div>
+              )}
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+const byDateDesc = (key: string) => (a: Row, b: Row) => String(b[key] ?? '').localeCompare(String(a[key] ?? ''));
+const text = (v: unknown) => (v === undefined || v === null ? '' : String(v));
+
+/**
+ * The first screen of the chart. It shows only the latest item from each section, so a doctor can
+ * read the patient in one glance. Every card links to its full section; nothing is shown in full here.
+ */
+function SummaryPanel({
+  p,
+  rx,
+  onOpen,
+}: {
+  p: PatientRecord;
+  rx: Prescription[];
+  onOpen: (tab: Tab) => void;
+}) {
+  const { t } = useTranslation();
+  const allergies = p.allergies ?? [];
+  const meds = p.currentMedications ?? [];
+  const lastVisit = [...(p.encounters ?? [])].sort(byDateDesc('visitDate'))[0];
+  const latestLabs = [...(p.labTests ?? [])].sort(byDateDesc('reportedAt')).slice(0, 3);
+  const openRx = rx.filter((r) => r.status === 'active' || r.status === 'partial');
+  const chronic = text(p.medicalHistory?.chronicDiseases).trim();
+
+  return (
+    <div className="space-y-6">
+      {allergies.length > 0 ? (
+        <section className="space-y-3 rounded-xl border border-red-200 bg-red-50 p-5">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold text-red-800">{t('ehrTab_allergies')}</h3>
+            <button type="button" onClick={() => onOpen('medications')} className="text-sm font-medium text-brand-700 hover:underline">
+              {t('viewAll')}
+            </button>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {allergies.map((a, i) => (
+              <li key={i} className="rounded-full bg-white px-3 py-1 text-sm font-medium text-red-800 ring-1 ring-red-200">
+                {text(a.substance) || t('noEntries')}
+                {a.severity ? <span className="ms-2 font-normal text-red-600">{text(a.severity)}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : (
+        <p className="text-sm text-slate-500">{t('noAllergies')}</p>
+      )}
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <SummaryCard title={t('lastVisit')} action={{ label: t('viewAll'), onClick: () => onOpen('visits') }}>
+          {lastVisit ? (
+            <div className="space-y-1 text-sm">
+              <p className="font-medium text-slate-900">
+                <span dir="ltr">{text(lastVisit.visitDate)}</span> · {text(lastVisit.facilityName)}
+              </p>
+              {text(lastVisit.diagnosis) && <p className="line-clamp-3 whitespace-pre-wrap text-slate-700">{text(lastVisit.diagnosis)}</p>}
+            </div>
+          ) : (
+            <p className="text-sm text-slate-500">{t('noEntries')}</p>
+          )}
+        </SummaryCard>
+
+        <SummaryCard title={t('currentMedications')} action={{ label: t('viewAll'), onClick: () => onOpen('medications') }}>
+          {meds.length > 0 ? (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {meds.slice(0, 5).map((m, i) => (
+                <li key={i} className="py-2">
+                  <span className="font-medium text-slate-900">{text(m.name) || '—'}</span>
+                  {[text(m.dose), text(m.frequency)].some(Boolean) && (
+                    <span className="text-slate-500"> · {[text(m.dose), text(m.frequency)].filter(Boolean).join(' · ')}</span>
+                  )}
+                </li>
+              ))}
+              {meds.length > 5 && <li className="py-2 text-xs text-slate-500">+{meds.length - 5}</li>}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">{t('noEntries')}</p>
+          )}
+        </SummaryCard>
+
+        <SummaryCard title={t('activePrescriptions')} action={{ label: t('viewAll'), onClick: () => onOpen('medications') }}>
+          {openRx.length > 0 ? (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {openRx.slice(0, 3).map((r) => (
+                <li key={r.id} className="flex items-center justify-between gap-3 py-2">
+                  <span>
+                    <span dir="ltr" className="font-mono font-medium text-slate-900">{r.prescriptionCode ?? r.id.slice(0, 8)}</span>
+                    <span className="text-slate-500"> · {new Date(r.issuedAt).toLocaleDateString()}</span>
+                  </span>
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${RX_BADGE[r.status] ?? ''}`}>
+                    {t(`rxStatus_${r.status}`)}
+                  </span>
+                </li>
+              ))}
+              {openRx.length > 3 && <li className="py-2 text-xs text-slate-500">+{openRx.length - 3}</li>}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">{t('noEntries')}</p>
+          )}
+        </SummaryCard>
+
+        <SummaryCard title={t('latestResults')} action={{ label: t('viewAll'), onClick: () => onOpen('results') }}>
+          {latestLabs.length > 0 ? (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {latestLabs.map((l, i) => (
+                <li key={i} className="flex items-center justify-between gap-3 py-2">
+                  <span className="font-medium text-slate-900">{text(l.testName) || '—'}</span>
+                  <span className="text-slate-700">
+                    {text(l.value ?? l.result)} {text(l.unit)}
+                    <span className="ms-2 text-xs text-slate-500" dir="ltr">{text(l.reportedAt)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-slate-500">{t('noEntries')}</p>
+          )}
+        </SummaryCard>
+
+        {chronic && (
+          <SummaryCard title={t('chronicDiseases')} action={{ label: t('viewAll'), onClick: () => onOpen('profile') }}>
+            <p className="whitespace-pre-wrap text-sm text-slate-700">{chronic}</p>
+          </SummaryCard>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A summary card with one link to its full section. Used only by SummaryPanel. */
+function SummaryCard({
+  title,
+  action,
+  children,
+}: {
+  title: string;
+  action: { label: string; onClick: () => void };
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+        <h3 className="text-base font-semibold text-slate-900">{title}</h3>
+        <button type="button" onClick={action.onClick} className="shrink-0 text-sm font-medium text-brand-700 hover:underline">
+          {action.label}
+        </button>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -503,16 +741,6 @@ function Panel({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="border-b border-slate-100 pb-3 text-base font-semibold text-slate-900">{title}</h3>
       {children}
     </section>
-  );
-}
-
-/** A labelled group inside a section: small heading, then its content. */
-function Subsection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="space-y-3">
-      <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</h4>
-      {children}
-    </div>
   );
 }
 
@@ -543,15 +771,6 @@ function AddEntryDisclosure(props: ComponentProps<typeof AddEntry>) {
     );
   }
   return <AddEntry {...props} onCancel={() => setOpen(false)} />;
-}
-
-function Field({ label, value }: { label: string; value: ReactNode }) {
-  return (
-    <div>
-      <dt className="text-slate-500">{label}</dt>
-      <dd>{value || '—'}</dd>
-    </div>
-  );
 }
 
 /** True while an entry can still be corrected: 24 hours after it was first saved. */
@@ -1079,24 +1298,23 @@ function MedicalHistoryEditor({
   );
 }
 
-function LabTrendsPanel({ id }: { id: string }) {
+/** Lab trend sparklines. Lives inside the Results tab, above the full lab list. */
+function LabTrends({ id }: { id: string }) {
   const { t } = useTranslation();
   const q = useQuery({
     queryKey: ['labs', id],
     queryFn: () => api.get<{ series: LabSeries[] }>(`/api/patients/${id}/lab-trends`),
   });
   return (
-    <Panel title={t('ehrTab_labs')}>
-      <div className="grid gap-6 md:grid-cols-3">
-        {(q.data?.series ?? []).map((s) => (
-          <div key={s.key} className="rounded-lg border border-slate-200 p-4">
-            <h4 className="font-semibold">{s.label} {s.unit && <span className="text-sm text-slate-500">({s.unit})</span>}</h4>
-            <Sparkline points={s.points} />
-            {s.points.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
-          </div>
-        ))}
-      </div>
-    </Panel>
+    <div className="grid gap-6 md:grid-cols-3">
+      {(q.data?.series ?? []).map((s) => (
+        <div key={s.key} className="rounded-lg border border-slate-200 p-4">
+          <h4 className="font-semibold">{s.label} {s.unit && <span className="text-sm text-slate-500">({s.unit})</span>}</h4>
+          <Sparkline points={s.points} />
+          {s.points.length === 0 && <p className="text-sm text-slate-500">{t('noEntries')}</p>}
+        </div>
+      ))}
+    </div>
   );
 }
 

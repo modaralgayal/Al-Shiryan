@@ -51,6 +51,14 @@ const medicalHistorySchema = z.object({
 /** Medical history, visits and other EHR entries can be corrected for this long after they were first saved. Enforced by the server. */
 export const ENCOUNTER_EDIT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+/** A prescription can be deleted only this long after it was issued, and only by the doctor who issued it. Enforced by the server. */
+export const PRESCRIPTION_DELETE_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** True while a prescription issued at `issuedAt` is still inside its delete window. */
+export function isWithinPrescriptionDeleteWindow(issuedAt: Date, now = Date.now()): boolean {
+  return now - issuedAt.getTime() < PRESCRIPTION_DELETE_WINDOW_MS;
+}
+
 // ---------------------------------------------------------------------------
 // 3. Medical Encounters — visit date, symptoms, vital signs, diagnosis,
 //    clinical notes, treatment, follow-up.

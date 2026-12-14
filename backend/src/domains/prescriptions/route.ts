@@ -54,6 +54,7 @@ prescriptionsRouter.delete('/:id', requireRole('doctor'), asyncRoute(async (req,
   const result = await deletePrescription(req.params.id!, req.user!.id);
   if (result === 'not_found') return res.status(404).json({ error: 'not_found' });
   if (result === 'forbidden') return res.status(403).json({ error: 'forbidden' });
+  if (result === 'window_closed') return res.status(409).json({ error: 'window_closed' });
   if (result === 'already_dispensed') return res.status(409).json({ error: 'already_dispensed' });
   res.status(204).end();
 }));
