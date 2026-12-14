@@ -19,6 +19,7 @@ import PatientSearch from '../features/patients/pages/PatientSearch';
 import PharmacistFulfillment from '../features/pharmacist/pages/PharmacistFulfillment';
 import AdminPanel from '../features/admin/pages/AdminPanel';
 import AccessRequests from '../features/admin/pages/AccessRequests';
+import PortalAccessLog from '../features/admin/pages/PortalAccessLog';
 import PatientDetail from '../features/patients/pages/PatientDetail';
 import QrVerifyPage from '../features/qr/pages/QrVerifyPage';
 import SharedPrescriptionPage from '../features/rx/pages/SharedPrescriptionPage';
@@ -88,6 +89,14 @@ export default function App() {
           element={
             <RequireRole roles={['admin']}>
               <AdminPanel />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="/admin/portal-access"
+          element={
+            <RequireRole roles={['admin']}>
+              <PortalAccessLog />
             </RequireRole>
           }
         />

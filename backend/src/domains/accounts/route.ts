@@ -10,6 +10,7 @@ import { inviteCreateSchema, ageFromDateOfBirth } from '@aorta-iq/shared';
 import { INVITE_TTL_HOURS, createInvite, inviteLinkFor } from '../../services/inviteLinks';
 import { sendInviteEmail } from '../../services/inviteEmail';
 import { approveAccessRequest, listAccessRequests } from './accessRequests';
+import { listPortalAccess } from './portalAccessLog';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 import { audit } from '../../services/auditLog';
@@ -43,6 +44,9 @@ adminRouter.post('/invites', validateBody(inviteCreateSchema), asyncRoute(async 
   });
   res.json({ token, inviteLink: link, emailSent });
 }));
+
+// Admin oversight: who opened Medbase or Duodecim (read-only).
+adminRouter.get('/portal-access-log', asyncRoute(listPortalAccess));
 
 // Admin reviews "Request access" submissions on the Access Requests page.
 adminRouter.get('/access-requests', asyncRoute(async (_req, res) => {
