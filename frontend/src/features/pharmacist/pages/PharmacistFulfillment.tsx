@@ -26,6 +26,8 @@ export default function PharmacistFulfillment() {
   const { user } = useAuth();
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  // Quantity to give now, per line (text while typing). Empty means the whole remainder.
+  const [qtyInput, setQtyInput] = useState<Record<string, string>>({});
   // Prescription whose printable copy is open (shows the dispensing signature).
   const [printId, setPrintId] = useState<string | null>(null);
   // Language of the printed copy. Defaults to the UI language until the pharmacist picks one.
@@ -63,15 +65,16 @@ export default function PharmacistFulfillment() {
     sig.pharmacyName.trim().length >= 2;
 
   const dispense = useMutation({
-    mutationFn: (vars: { id: string; itemIds: string[]; signature: Signature }) =>
+    mutationFn: (vars: { id: string; items: { itemId: string; quantity: number }[]; signature: Signature }) =>
       api.post(`/api/pharmacist/prescriptions/${vars.id}/dispense`, {
-        itemIds: vars.itemIds,
+        items: vars.items,
         pharmacistName: vars.signature.pharmacistName.trim(),
         pharmacistLicenseId: vars.signature.pharmacistLicenseId.trim(),
         pharmacyName: vars.signature.pharmacyName.trim(),
       }),
     onSuccess: () => {
       setSelected({});
+      setQtyInput({});
       qc.invalidateQueries({ queryKey: ['fulfill'] });
     },
   });
@@ -104,8 +107,16 @@ export default function PharmacistFulfillment() {
       )}
       <div className="space-y-4">
         {rxs.map((rx) => {
-          const pending = rx.items.filter((it) => it.status === 'pending');
+          const pending = rx.items.filter((it) => it.status === 'pending' && it.quantityRemaining > 0);
           const chosen = pending.filter((it) => selected[it.id]);
+          // The quantity to give for a line: what the pharmacist typed, or the whole remainder.
+          const quantityFor = (it: Prescription['items'][number]) =>
+            qtyInput[it.id] === undefined || qtyInput[it.id] === '' ? it.quantityRemaining : Number(qtyInput[it.id]);
+          const quantityValid = (it: Prescription['items'][number]) => {
+            const q = quantityFor(it);
+            return Number.isInteger(q) && q >= 1 && q <= it.quantityRemaining;
+          };
+          const allChosenValid = chosen.every(quantityValid);
           return (
             <div key={rx.id} className="space-y-4 rounded border p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -135,35 +146,81 @@ export default function PharmacistFulfillment() {
               </dl>
 
               <ul className="space-y-2 text-sm">
-                {rx.items.map((it) => (
-                  <li key={it.id} className="flex flex-wrap items-start gap-2 rounded bg-slate-50 p-2">
-                    {it.status === 'pending' ? (
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={!!selected[it.id]}
-                        onChange={(e) => setSelected((s) => ({ ...s, [it.id]: e.target.checked }))}
-                      />
-                    ) : (
-                      <span className="mt-1 text-xs text-slate-500">✓</span>
-                    )}
-                    <div className="min-w-0 flex-1">
-                      <span className="font-medium">{it.drugName ?? it.drugId}</span>
-                      {it.drugMolecule && <span className="text-slate-500"> · {it.drugMolecule}</span>}
-                      <span className="text-slate-500"> · {t('amount')} {it.amount}</span>
-                      <span className="ms-2 text-xs text-slate-500">
-                        {t(it.status === 'given' ? 'rxItemGiven' : 'rxItemPending')}
-                      </span>
-                      {it.instructions && <p className="whitespace-pre-line text-slate-600">{it.instructions}</p>}
-                      {it.status === 'given' && it.dispensedByName && (
-                        <p className="mt-1 text-xs text-slate-600">
-                          {t('dispensedBy')}: {it.dispensedByName}
-                          {it.dispensedByPharmacistId ? ` · ${t('pharmacistId')}: ${it.dispensedByPharmacistId}` : ''}
-                        </p>
+                {rx.items.map((it) => {
+                  const open = it.status === 'pending' && it.quantityRemaining > 0;
+                  return (
+                    <li key={it.id} className="flex flex-wrap items-start gap-2 rounded bg-slate-50 p-2">
+                      {open ? (
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          aria-label={it.drugName ?? it.drugId}
+                          checked={!!selected[it.id]}
+                          onChange={(e) => setSelected((s) => ({ ...s, [it.id]: e.target.checked }))}
+                        />
+                      ) : (
+                        <span className="mt-1 text-xs text-slate-500">✓</span>
                       )}
-                    </div>
-                  </li>
-                ))}
+                      <div className="min-w-0 flex-1">
+                        <span className="font-medium">{it.drugName ?? it.drugId}</span>
+                        {it.drugMolecule && <span className="text-slate-500"> · {it.drugMolecule}</span>}
+                        <span className="text-slate-500">
+                          {' '}· {t('rxQtyPrescribed')} <bdi dir="ltr">{it.amount}</bdi> · {t('rxQtyDispensed')}{' '}
+                          <bdi dir="ltr">{it.quantityDispensed}</bdi> · {t('rxQtyRemaining')} <bdi dir="ltr">{it.quantityRemaining}</bdi>
+                        </span>
+                        <span className="ms-2 text-xs text-slate-500">
+                          {t(it.status === 'given' ? 'rxItemGiven' : it.quantityDispensed > 0 ? 'rxItemPartly' : 'rxItemPending')}
+                        </span>
+                        {it.instructions && <p className="whitespace-pre-line text-slate-600">{it.instructions}</p>}
+                        {it.dispenses && it.dispenses.length > 0 && (
+                          <ul className="mt-1 space-y-0.5 text-xs text-slate-600">
+                            {it.dispenses.map((d, di) => (
+                              <li key={di}>
+                                {[
+                                  `${t('dispensedQty')}: ${d.quantity}`,
+                                  d.pharmacistName && `${t('dispensedBy')}: ${d.pharmacistName}`,
+                                  d.pharmacyName && `${t('pharmacyName')}: ${d.pharmacyName}`,
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {open && selected[it.id] && (
+                          <label className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-700">
+                            <span>
+                              {t('dispenseQtyLabel')} ({t('dispenseQtyMax', { max: it.quantityRemaining })})
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              max={it.quantityRemaining}
+                              step={1}
+                              dir="ltr"
+                              value={qtyInput[it.id] ?? String(it.quantityRemaining)}
+                              onChange={(e) => setQtyInput((q) => ({ ...q, [it.id]: e.target.value }))}
+                              aria-invalid={!quantityValid(it)}
+                              className="w-24 rounded border px-2 py-1 text-sm"
+                            />
+                            {!quantityValid(it) && (
+                              <span className="w-full text-red-600">
+                                {t('dispenseQtyInvalid', { max: it.quantityRemaining })}
+                              </span>
+                            )}
+                          </label>
+                        )}
+                        {it.status === 'given' && it.dispensedByName && (
+                          <p className="mt-1 text-xs text-slate-600">
+                            {t('dispensedBy')}: {it.dispensedByName}
+                            {it.dispensedByPharmacistId ? ` · ${t('pharmacistId')}: ${it.dispensedByPharmacistId}` : ''}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
 
               <fieldset className="grid gap-3 rounded border border-dashed p-3 sm:grid-cols-3">
@@ -201,11 +258,11 @@ export default function PharmacistFulfillment() {
                 )}
               </fieldset>
               <button
-                disabled={chosen.length === 0 || !sigValid(signature[rx.id]) || dispense.isPending}
+                disabled={chosen.length === 0 || !allChosenValid || !sigValid(signature[rx.id]) || dispense.isPending}
                 onClick={() =>
                   dispense.mutate({
                     id: rx.id,
-                    itemIds: chosen.map((c) => c.id),
+                    items: chosen.map((c) => ({ itemId: c.id, quantity: quantityFor(c) })),
                     signature: signature[rx.id] ?? EMPTY_SIG,
                   })
                 }

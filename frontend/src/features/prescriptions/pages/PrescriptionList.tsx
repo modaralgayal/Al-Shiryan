@@ -115,7 +115,8 @@ export default function PrescriptionList() {
                             <span className="font-medium">{it.drugDisplayName ?? it.drugName ?? ''}</span>
                             {it.drugMolecule && <span className="text-slate-500"> · {it.drugMolecule}</span>}
                             {' · '}
-                            {t('amount')} {it.amount}
+                            {t('rxQtyPrescribed')} <bdi dir="ltr">{it.amount}</bdi> · {t('rxQtyDispensed')}{' '}
+                            <bdi dir="ltr">{it.quantityDispensed}</bdi> · {t('rxQtyRemaining')} <bdi dir="ltr">{it.quantityRemaining}</bdi>
                           </span>
                           <span className="text-slate-500">{it.status}</span>
                         </div>

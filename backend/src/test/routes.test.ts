@@ -102,7 +102,7 @@ describe('S2 route guards & flow', () => {
       .post(`/api/pharmacist/prescriptions/rx1/dispense`)
       .set('x-user', user('pharmacist'))
       .send({
-        itemIds: [UID],
+        items: [{ itemId: UID, quantity: 1 }],
         pharmacistName: 'Sara Ali',
         pharmacistLicenseId: 'PH-778',
         pharmacyName: 'Al Shifa Pharmacy',
@@ -115,7 +115,7 @@ describe('S2 route guards & flow', () => {
     const res = await request(app)
       .post(`/api/pharmacist/prescriptions/rx1/dispense`)
       .set('x-user', user('pharmacist'))
-      .send({ itemIds: [UID] });
+      .send({ items: [{ itemId: UID, quantity: 1 }] });
     expect(res.status).toBe(400);
   });
 

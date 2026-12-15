@@ -12,9 +12,9 @@ import { QrLanguageGenerate, type QrLang } from './QrLanguageGenerate';
  * printed; the signature shows the doctor's name only. Doctor-facing drug names have the
  * manufacturer suffix removed (drugDisplayName); the stored name is never printed here.
  *
- * Each medicine line carries its own status (delivered or active) and, when delivered, the
- * pharmacist name, pharmacy and date of every delivery of that line. A prescription can be
- * delivered in parts, so lines on the same prescription can differ.
+ * Every medicine line shows three quantities, in both templates: prescribed, dispensed so far and
+ * remaining. A line can be dispensed in parts, so each delivery (quantity, pharmacist, pharmacy,
+ * date) is listed under its line. Numbers are always printed left-to-right with Western digits.
  */
 
 interface Labels {
@@ -28,9 +28,13 @@ interface Labels {
   drug: string;
   chemicalName: string;
   instructions: string;
-  quantity: string;
+  qtyPrescribed: string;
+  qtyDispensed: string;
+  qtyRemaining: string;
+  deliveredQty: string;
   itemStatus: string;
   statusDelivered: string;
+  statusPartly: string;
   statusActive: string;
   patient: string;
   patientId: string;
@@ -59,9 +63,13 @@ const EN: Labels = {
   drug: 'Medicine',
   chemicalName: 'Chemical name',
   instructions: 'Instructions',
-  quantity: 'Quantity',
+  qtyPrescribed: 'Prescribed',
+  qtyDispensed: 'Dispensed',
+  qtyRemaining: 'Remaining',
+  deliveredQty: 'Quantity delivered',
   itemStatus: 'Status',
   statusDelivered: 'Delivered',
+  statusPartly: 'Partly delivered',
   statusActive: 'Active',
   patient: 'Patient',
   patientId: 'Patient ID Number',
@@ -90,9 +98,13 @@ const AR: Labels = {
   drug: 'الدواء',
   chemicalName: 'الاسم العلمي',
   instructions: 'التعليمات',
-  quantity: 'الكمية',
+  qtyPrescribed: 'المقرَّر',
+  qtyDispensed: 'المسلَّم',
+  qtyRemaining: 'المتبقي',
+  deliveredQty: 'الكمية المسلَّمة',
   itemStatus: 'الحالة',
   statusDelivered: 'تم التسليم',
+  statusPartly: 'سُلِّم جزء منها',
   statusActive: 'نشطة',
   patient: 'المريض',
   patientId: 'الرقم التعريفي للمريض',
@@ -111,6 +123,9 @@ const AR: Labels = {
 };
 
 const or = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? '' : String(v));
+
+/** Quantities are always shown left-to-right, so the digits read the same in both templates. */
+const qty = (n: number) => <bdi dir="ltr">{n}</bdi>;
 
 function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolean; qr?: ReactNode }) {
   const issued = rx.prescriptionDate ?? rx.issuedAt.slice(0, 10);
@@ -185,15 +200,20 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
             <th className="text-start">{L.drug}</th>
             <th className="text-start">{L.chemicalName}</th>
             <th className="text-start">{L.instructions}</th>
-            <th className="text-start">{L.quantity}</th>
+            <th className="text-start">{L.qtyPrescribed}</th>
+            <th className="text-start">{L.qtyDispensed}</th>
+            <th className="text-start">{L.qtyRemaining}</th>
             <th className="text-start">{L.itemStatus}</th>
           </tr>
         </thead>
         <tbody>
           {rx.items.map((it, i) => {
             const delivered = it.status === 'given';
+            const dispensedQty = it.quantityDispensed;
+            const remainingQty = it.quantityRemaining;
+            const statusText = delivered ? L.statusDelivered : dispensedQty > 0 ? L.statusPartly : L.statusActive;
             // One entry per delivery of this line (a line can be delivered in several parts).
-            const deliveries = (it.dispenses ?? []).filter((d) => d.pharmacistName || d.pharmacyName);
+            const deliveries = (it.dispenses ?? []).filter((d) => d.quantity > 0);
             return (
               <Fragment key={it.id}>
                 <tr className={`align-top ${deliveries.length > 0 ? '' : 'border-b'}`}>
@@ -201,18 +221,19 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
                   <td>{it.drugDisplayName ?? it.drugName ?? ''}</td>
                   <td>{or(it.drugMolecule)}</td>
                   <td className="whitespace-pre-line">{or(it.instructions)}</td>
-                  <td>{it.amount}</td>
-                  <td className="whitespace-nowrap font-medium">
-                    {delivered ? L.statusDelivered : L.statusActive}
-                  </td>
+                  <td>{qty(it.amount)}</td>
+                  <td>{qty(dispensedQty)}</td>
+                  <td>{qty(remainingQty)}</td>
+                  <td className="whitespace-nowrap font-medium">{statusText}</td>
                 </tr>
                 {deliveries.length > 0 && (
                   <tr className="border-b">
                     <td />
-                    <td colSpan={5} className="pb-2 text-xs">
+                    <td colSpan={7} className="pb-2 text-xs">
                       {deliveries.map((d, di) => (
                         <div key={di}>
                           {[
+                            `${L.deliveredQty}: ${d.quantity}`,
                             d.pharmacistName && `${L.deliveredBy}: ${d.pharmacistName}`,
                             d.pharmacyName && `${L.pharmacy}: ${d.pharmacyName}`,
                             d.ts && `${L.deliveredOn}: ${d.ts.slice(0, 10)}`,
@@ -241,10 +262,11 @@ function Template({ L, rx, rtl, qr }: { L: Labels; rx: Prescription; rtl: boolea
 }
 
 /**
- * QR code that opens the public copy of this prescription (/rx/:token). Creating the link is
- * doctor-only on the server, so this is only rendered for the prescribing doctor.
+ * QR code that opens the public copy of this prescription (/rx/:token). The public page prints
+ * the same template as this copy and can be saved as PDF. Creating the link is doctor-only on
+ * the server, so this is only shown to the prescribing doctor (EHR and the issue screen).
  */
-function ShareQr({ id }: { id: string }) {
+export function PrescriptionShareQr({ id }: { id: string }) {
   const { t } = useTranslation();
   // Nothing is generated until the doctor picks the language the QR code opens in.
   const [lang, setLang] = useState<QrLang | null>(null);
@@ -297,7 +319,7 @@ export function PrescriptionPrint({
   const { i18n } = useTranslation();
   const uiIsAr = (i18n.resolvedLanguage ?? i18n.language ?? '').startsWith('ar');
   const isAr = lang ? lang === 'ar' : uiIsAr;
-  const qr = shareQr ? <ShareQr id={prescription.id} /> : undefined;
+  const qr = shareQr ? <PrescriptionShareQr id={prescription.id} /> : undefined;
   return isAr ? (
     <Template L={AR} rx={prescription} rtl qr={qr} />
   ) : (

@@ -96,7 +96,16 @@ const encounterSchema = z.object({
 const allergySchema = z.object({
   // Set by the server when the entry is first saved. Starts the 24-hour edit window.
   recordedAt: z.string().optional(),
-  type: z.enum(['drug', 'other']),
+  // One or both kinds: a patient can have a drug allergy and another allergy. Entries saved
+  // before this list existed stored a single string, which is read as a one-item list.
+  type: z.preprocess(
+    (v) => (typeof v === 'string' ? [v] : v),
+    z
+      .array(z.enum(['drug', 'other']))
+      .min(1)
+      .max(2)
+      .refine((a) => new Set(a).size === a.length, 'duplicate_allergy_type'),
+  ),
   substance: z.string().trim().min(1).max(200),
   reaction: z.string().max(500).optional(),
   severity: z.enum(['mild', 'moderate', 'severe']).optional(),

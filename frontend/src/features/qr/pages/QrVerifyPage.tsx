@@ -29,7 +29,14 @@ type Rx = {
   patientCode: string | null;
   drugAllergies: string | null;
   notes: string | null;
-  items: { drugName: string; molecule: string | null; instructions: string | null; amount: number }[];
+  items: {
+    drugName: string;
+    molecule: string | null;
+    instructions: string | null;
+    amount: number;
+    quantityDispensed: number;
+    quantityRemaining: number;
+  }[];
 };
 
 type Body = { kind: 'patient'; summary: Summary } | { kind: 'prescription'; prescription: Rx };
@@ -123,7 +130,10 @@ function PrescriptionArticle({ rx }: { rx: Rx }) {
                 {it.drugName}
                 {it.molecule && <span className="font-normal text-slate-500"> · {it.molecule}</span>}
               </p>
-              <p className="text-slate-600">{t('amount')} {it.amount}</p>
+              <p className="text-slate-600">
+                {t('rxQtyPrescribed')} <bdi dir="ltr">{it.amount}</bdi> · {t('rxQtyDispensed')} <bdi dir="ltr">{it.quantityDispensed}</bdi> ·{' '}
+                {t('rxQtyRemaining')} <bdi dir="ltr">{it.quantityRemaining}</bdi>
+              </p>
               {it.instructions && <p className="whitespace-pre-line text-slate-700">{it.instructions}</p>}
             </li>
           ))}

@@ -31,13 +31,14 @@ pharmacistRouter.get('/prescriptions', asyncRoute(async (req, res) => {
   res.json({ prescriptions: rxs });
 }));
 
-// Partial dispense. The pharmacist name, ID and pharmacy are entered for this dispense (body).
+// Partial dispense: each line carries the quantity given now (the rest stays active). The pharmacist
+// name, ID and pharmacy are entered for this dispense (body).
 pharmacistRouter.post(
   '/prescriptions/:id/dispense',
   validateBody(dispenseInputSchema),
   asyncRoute(async (req, res) => {
     const body = req.body as DispenseInput;
-    const result = await dispense(req.user!.id, req.params.id!, body.itemIds, body);
+    const result = await dispense(req.user!.id, req.params.id!, body.items, body);
     res.json({ status: result.status });
   }),
 );

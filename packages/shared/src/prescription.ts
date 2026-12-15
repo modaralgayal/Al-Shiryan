@@ -3,8 +3,8 @@ import { prescriptionStatusSchema, prescriptionItemStatusSchema, genderSchema } 
 
 /**
  * One medication line: a single drug, with its own instructions (dose is stated inside
- * the instructions, so there is no separate dose field). `amount` is the quantity used
- * by the pharmacist for dispensing; it defaults to 1 and is not shown to the doctor.
+ * the instructions, so there is no separate dose field). `amount` is the quantity prescribed;
+ * the pharmacist may dispense less than this, and the rest stays active on the prescription.
  */
 const prescriptionItemInputSchema = z.object({
   drugId: z.string().uuid(),
@@ -57,6 +57,10 @@ const prescriptionItemSchema = prescriptionItemInputSchema.omit({ instructions: 
   id: z.string().uuid(),
   instructions: z.string().nullable(),
   status: prescriptionItemStatusSchema,
+  // Quantity dispensed so far (a line can be dispensed in parts). `status` is 'given' only once
+  // quantityRemaining is 0. quantityRemaining = amount - quantityDispensed.
+  quantityDispensed: z.number().int().nonnegative(),
+  quantityRemaining: z.number().int().nonnegative(),
   givenBy: z.string().uuid().nullable(),
   givenAt: z.string().nullable(),
   // drugName = stored name (full, used by pharmacist / admin).
@@ -73,6 +77,7 @@ const prescriptionItemSchema = prescriptionItemInputSchema.omit({ instructions: 
   dispenses: z
     .array(
       z.object({
+        quantity: z.number().int().positive(),
         pharmacistName: z.string().nullable(),
         pharmacistLicenseId: z.string().nullable(),
         pharmacyName: z.string().nullable(),
@@ -109,9 +114,23 @@ const prescriptionSchema = z.object({
 });
 export type Prescription = z.infer<typeof prescriptionSchema>;
 
-/** Pharmacist marks items as given; prescription stays active until ALL items are given. */
+/**
+ * One line to dispense now: how many units the pharmacist is giving. The server checks the
+ * quantity against what is still remaining on the line.
+ */
+export const dispenseLineSchema = z.object({
+  itemId: z.string().uuid(),
+  quantity: z.number().int().positive().max(100000),
+});
+export type DispenseLine = z.infer<typeof dispenseLineSchema>;
+
+/**
+ * Pharmacist dispenses some quantity of one or more lines. A line may be given in part: its
+ * unused remainder stays active on the prescription. The prescription stays active until ALL
+ * lines are fully given.
+ */
 export const dispenseInputSchema = z.object({
-  itemIds: z.array(z.string().uuid()).min(1),
+  items: z.array(dispenseLineSchema).min(1),
   // Entered by the pharmacist for each dispense: a pharmacy can have several pharmacists.
   pharmacistName: z.string().trim().min(2, 'pharmacist_name_required').max(120),
   pharmacistLicenseId: z.string().trim().min(3, 'pharmacist_id_required').max(60),

@@ -191,7 +191,8 @@ export default function PatientSearch() {
                                   <span>
                                     <span className="font-medium">{it.drugName ?? drugName(it.drugId)}</span>
                                     {' · '}
-                                    {it.instructions ? `${it.instructions} ` : ''}×{it.amount}
+                                    {it.instructions ? `${it.instructions} ` : ''}
+                                    <bdi dir="ltr">{t('rxQtyPrescribed')} {it.amount}</bdi> · <bdi dir="ltr">{t('rxQtyRemaining')} {it.quantityRemaining}</bdi>
                                   </span>
                                   <span className="text-slate-500">{it.status}</span>
                                 </li>

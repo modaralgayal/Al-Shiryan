@@ -2,21 +2,33 @@ import { db } from '../../db/client';
 import { prescriptions, prescriptionItems, pharmacistDispenses } from '../../db/schema';
 import { eq, and } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
-import type { DispenseInput, PrescriptionStatus } from '@aorta-iq/shared';
+import type { DispenseInput, DispenseLine, PrescriptionStatus } from '@aorta-iq/shared';
 
-/** Pure: derive prescription status from per-item statuses. */
-export function computePrescriptionStatus(items: { status: string }[]): PrescriptionStatus {
+/** A line counts as having been dispensed in some part once any units have left the pharmacy. */
+function touched(item: { status: string; quantityDispensed?: number | null }): boolean {
+  return item.status === 'given' || (item.quantityDispensed ?? 0) > 0;
+}
+
+/**
+ * Pure: derive prescription status from per-item state. `active` while nothing has been given,
+ * `completed` once every line is fully given, `partial` in between (some units given, some still
+ * remaining on a line).
+ */
+export function computePrescriptionStatus(
+  items: { status: string; quantityDispensed?: number | null }[],
+): PrescriptionStatus {
   if (items.length === 0) return 'active';
-  const given = items.filter((i) => i.status === 'given').length;
-  if (given === 0) return 'active';
-  if (given === items.length) return 'completed';
+  if (!items.some(touched)) return 'active';
+  if (items.every((i) => i.status === 'given')) return 'completed';
   return 'partial';
 }
 
 /**
- * Pharmacist marks items as given. Runs inside a single transaction so the
- * prescription status is always consistent with its items: prescription stays
- * `active`/`partial` until ALL items are `given`, then flips to `completed`.
+ * Pharmacist dispenses a quantity of one or more lines. Runs inside a single transaction so the
+ * prescription status is always consistent with its lines. A line can be given in part: its
+ * unused remainder stays `pending` (still active), and the line is marked `given` only when its
+ * full prescribed amount has been dispensed. The prescription stays `active`/`partial` until ALL
+ * lines are `given`, then flips to `completed`.
  * `pharmacistId` is the authenticated account (recorded as the actor in the audit log).
  * The dispensing signature (pharmacist name, professional ID, pharmacy) is entered for each
  * dispense because one pharmacy can have several pharmacists working.
@@ -24,11 +36,11 @@ export function computePrescriptionStatus(items: { status: string }[]): Prescrip
 export async function dispense(
   pharmacistId: string,
   prescriptionId: string,
-  itemIds: string[],
+  lines: DispenseLine[],
   signature: DispenseInput,
 ) {
   // The same line listed twice would be dispensed twice.
-  if (new Set(itemIds).size !== itemIds.length) {
+  if (new Set(lines.map((l) => l.itemId)).size !== lines.length) {
     throw Object.assign(new Error('duplicate_item'), { statusCode: 400 });
   }
   return db.transaction(async (tx) => {
@@ -36,36 +48,54 @@ export async function dispense(
       .select()
       .from(prescriptionItems)
       .where(and(eq(prescriptionItems.prescriptionId, prescriptionId)));
-    const owned = new Set(items.map((i) => i.id));
-    const invalid = itemIds.filter((id) => !owned.has(id));
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const invalid = lines.filter((l) => !byId.has(l.itemId));
     if (invalid.length > 0) {
-      const err = Object.assign(new Error('item_not_on_prescription'), { statusCode: 400 });
-      throw err;
+      throw Object.assign(new Error('item_not_on_prescription'), { statusCode: 400 });
     }
-    // Only lines still pending can be given. A line already given (earlier request, another
-    // pharmacist) is refused, and the whole dispense rolls back.
-    const alreadyGiven = items.filter((i) => itemIds.includes(i.id) && i.status !== 'pending');
-    if (alreadyGiven.length > 0) {
-      throw Object.assign(new Error('item_already_given'), { statusCode: 409 });
+    for (const line of lines) {
+      const item = byId.get(line.itemId)!;
+      const remaining = item.amount - item.quantityDispensed;
+      // A fully given line is refused (earlier request, another pharmacist): the whole dispense rolls back.
+      if (item.status !== 'pending' || remaining <= 0) {
+        throw Object.assign(new Error('item_already_given'), { statusCode: 409 });
+      }
+      if (line.quantity > remaining) {
+        throw Object.assign(new Error('quantity_exceeds_remaining'), { statusCode: 400 });
+      }
     }
-    for (const itemId of itemIds) {
-      // The status condition is re-checked by the database, so two concurrent requests
-      // cannot both give the same line.
+    for (const line of lines) {
+      const item = byId.get(line.itemId)!;
+      const newDispensed = item.quantityDispensed + line.quantity;
+      const fullyGiven = newDispensed >= item.amount;
+      // The quantity is re-checked by the database, so two concurrent requests cannot both
+      // dispense the same units.
       const flipped = await tx
         .update(prescriptionItems)
-        .set({ status: 'given', givenBy: pharmacistId, givenAt: new Date() })
-        .where(and(eq(prescriptionItems.id, itemId), eq(prescriptionItems.status, 'pending')))
+        .set({
+          quantityDispensed: newDispensed,
+          status: fullyGiven ? 'given' : 'pending',
+          givenBy: pharmacistId,
+          givenAt: new Date(),
+        })
+        .where(
+          and(
+            eq(prescriptionItems.id, line.itemId),
+            eq(prescriptionItems.status, 'pending'),
+            eq(prescriptionItems.quantityDispensed, item.quantityDispensed),
+          ),
+        )
         .returning({ id: prescriptionItems.id });
       if (flipped.length === 0) {
         throw Object.assign(new Error('item_already_given'), { statusCode: 409 });
       }
       await tx.insert(pharmacistDispenses).values({
-        prescriptionItemId: itemId,
+        prescriptionItemId: line.itemId,
         pharmacistId,
         pharmacistName: signature.pharmacistName,
         pharmacistLicenseId: signature.pharmacistLicenseId,
         pharmacyName: signature.pharmacyName,
-        quantityGiven: 1,
+        quantityGiven: line.quantity,
       });
     }
     const updated = await tx
@@ -75,7 +105,7 @@ export async function dispense(
     const status = computePrescriptionStatus(updated);
     await tx.update(prescriptions).set({ status }).where(eq(prescriptions.id, prescriptionId));
     await audit(pharmacistId, 'prescription_dispensed', 'prescriptions', prescriptionId, {
-      itemIds,
+      lines: lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity })),
       pharmacistName: signature.pharmacistName,
       pharmacyName: signature.pharmacyName,
     });

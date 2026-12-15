@@ -72,7 +72,8 @@ prescriptionsRouter.post(
   validateBody(prescriptionReviseSchema),
   asyncRoute(async (req, res) => {
     const rx = await revisePrescription(req.params.id!, req.body, req.user!.id);
-    if (!rx) return res.status(404).json({ error: 'not_found' });
+    if (rx === null) return res.status(404).json({ error: 'not_found' });
+    if (rx === 'already_dispensed') return res.status(409).json({ error: 'already_dispensed' });
     res.status(201).json({ prescription: rx });
   }),
 );

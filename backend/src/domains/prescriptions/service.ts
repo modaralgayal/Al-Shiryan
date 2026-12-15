@@ -40,6 +40,7 @@ type ItemRow = typeof prescriptionItems.$inferSelect & {
 };
 
 type DispenseEntry = {
+  quantity: number;
   pharmacistName: string | null;
   pharmacistLicenseId: string | null;
   pharmacyName: string | null;
@@ -81,6 +82,8 @@ export function serialize(rx: PrescriptionRow, items: ItemRow[]): Prescription {
         instructions: it.instructions ?? null,
         amount: it.amount,
         status: it.status,
+        quantityDispensed: it.quantityDispensed,
+        quantityRemaining: Math.max(0, it.amount - it.quantityDispensed),
         givenBy: it.givenBy,
         givenAt: it.givenAt ? it.givenAt.toISOString() : null,
         drugName: it.drugName ?? null,
@@ -130,6 +133,7 @@ async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
     const dispenseRows = await db
       .select({
         itemId: pharmacistDispenses.prescriptionItemId,
+        quantity: pharmacistDispenses.quantityGiven,
         pharmacistName: pharmacistDispenses.pharmacistName,
         pharmacistLicenseId: pharmacistDispenses.pharmacistLicenseId,
         pharmacyName: pharmacistDispenses.pharmacyName,
@@ -140,6 +144,7 @@ async function loadItemsWithNames(prescriptionId: string): Promise<ItemRow[]> {
       .orderBy(pharmacistDispenses.ts);
     for (const d of dispenseRows) {
       byItem.get(d.itemId)?.dispenses?.push({
+        quantity: d.quantity,
         pharmacistName: d.pharmacistName,
         pharmacistLicenseId: d.pharmacistLicenseId,
         pharmacyName: d.pharmacyName,
@@ -374,16 +379,23 @@ export async function deletePrescription(id: string, actorId: string): Promise<D
   if (rx.doctorId !== actorId) return 'forbidden';
   if (!isWithinPrescriptionDeleteWindow(rx.issuedAt)) return 'window_closed';
   const items = await db.select().from(prescriptionItems).where(eq(prescriptionItems.prescriptionId, id));
-  if (items.some((it) => it.status === 'given')) return 'already_dispensed';
+  if (items.some((it) => it.status === 'given' || it.quantityDispensed > 0)) return 'already_dispensed';
   await db.update(prescriptions).set({ deletedAt: new Date() }).where(eq(prescriptions.id, id));
   await audit(actorId, 'prescription_delete', 'prescriptions', id, {});
   return 'deleted';
 }
 
 /** Correction: new version (old cancelled + audited). The patient snapshot is carried over. */
-export async function revisePrescription(originalId: string, input: PrescriptionRevise, doctorId: string) {
+export async function revisePrescription(
+  originalId: string,
+  input: PrescriptionRevise,
+  doctorId: string,
+): Promise<Awaited<ReturnType<typeof createPrescription>> | null | 'already_dispensed'> {
   const original = await getPrescriptionRow(originalId);
   if (!original) return null;
+  // A revision reissues every item at full quantity, so any dispensing would be given twice.
+  const items = await db.select().from(prescriptionItems).where(eq(prescriptionItems.prescriptionId, originalId));
+  if (items.some((it) => it.status === 'given' || it.quantityDispensed > 0)) return 'already_dispensed';
   // The original was issued with every patient field filled in (required since the form change),
   // so copying them here is safe. Legacy rows that predate the rule are copied as stored.
   const created = await createPrescription(

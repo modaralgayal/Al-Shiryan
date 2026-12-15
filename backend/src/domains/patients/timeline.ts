@@ -18,16 +18,23 @@ export interface PrescriptionSummary {
   signed: boolean;
   /** True only when the viewing doctor wrote it, it is inside the 24-hour window, and nothing is dispensed. */
   canDelete: boolean;
+  /** True when the viewing doctor wrote it: they may create the QR copy of the prescription. */
+  canShare: boolean;
   items: {
     drugName: string | null;
+    /** Quantity prescribed. */
     amount: number;
     status: string;
+    quantityDispensed: number;
+    quantityRemaining: number;
     /** Every dispense recorded for this line, oldest first (one per pharmacy visit). */
     dispenses: DispenseEntry[];
   }[];
 }
 
 export interface DispenseEntry {
+  /** Units given in this dispense. */
+  quantity: number;
   pharmacistName: string | null;
   pharmacistLicenseId: string | null;
   pharmacyName: string | null;
@@ -65,6 +72,7 @@ export async function loadPatientPrescriptions(patientId: string, viewerId?: str
       prescriptionId: prescriptionItems.prescriptionId,
       amount: prescriptionItems.amount,
       status: prescriptionItems.status,
+      quantityDispensed: prescriptionItems.quantityDispensed,
       drugName: drugs.name,
     })
     .from(prescriptionItems)
@@ -77,6 +85,7 @@ export async function loadPatientPrescriptions(patientId: string, viewerId?: str
     : await db
         .select({
           itemId: pharmacistDispenses.prescriptionItemId,
+          quantity: pharmacistDispenses.quantityGiven,
           pharmacistName: pharmacistDispenses.pharmacistName,
           pharmacistLicenseId: pharmacistDispenses.pharmacistLicenseId,
           pharmacyName: pharmacistDispenses.pharmacyName,
@@ -90,6 +99,7 @@ export async function loadPatientPrescriptions(patientId: string, viewerId?: str
   for (const d of dispenseRows) {
     const list = dispensesByItem.get(d.itemId) ?? [];
     list.push({
+      quantity: d.quantity,
       pharmacistName: d.pharmacistName,
       pharmacistLicenseId: d.pharmacistLicenseId,
       pharmacyName: d.pharmacyName,
@@ -114,13 +124,17 @@ export async function loadPatientPrescriptions(patientId: string, viewerId?: str
       viewerId !== undefined &&
       rx.doctorId === viewerId &&
       isWithinPrescriptionDeleteWindow(rx.issuedAt) &&
-      !itemRows.some((i) => i.prescriptionId === rx.id && i.status === 'given'),
+      !itemRows.some((i) => i.prescriptionId === rx.id && (i.status === 'given' || i.quantityDispensed > 0)),
+    // The prescribing doctor may open the printable QR copy of their own prescriptions.
+    canShare: viewerId !== undefined && rx.doctorId === viewerId,
     items: itemRows
       .filter((i) => i.prescriptionId === rx.id)
       .map((i) => ({
         drugName: i.drugName,
         amount: i.amount,
         status: i.status,
+        quantityDispensed: i.quantityDispensed,
+        quantityRemaining: Math.max(0, i.amount - i.quantityDispensed),
         dispenses: dispensesByItem.get(i.id) ?? [],
       })),
   }));

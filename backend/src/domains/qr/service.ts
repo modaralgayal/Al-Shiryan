@@ -52,7 +52,15 @@ export interface PrescriptionQrView {
   patientCode: string | null;
   drugAllergies: string | null;
   notes: string | null;
-  items: { drugName: string; molecule: string | null; instructions: string | null; amount: number }[];
+  items: {
+    drugName: string;
+    molecule: string | null;
+    instructions: string | null;
+    /** Quantity prescribed, and how much of it has been dispensed so far. */
+    amount: number;
+    quantityDispensed: number;
+    quantityRemaining: number;
+  }[];
 }
 
 export type QrSummaryResult =
@@ -151,6 +159,8 @@ function toPrescriptionView(rx: Prescription): PrescriptionQrView {
       molecule: it.drugMolecule ?? null,
       instructions: it.instructions ?? null,
       amount: it.amount,
+      quantityDispensed: it.quantityDispensed,
+      quantityRemaining: it.quantityRemaining,
     })),
   };
 }

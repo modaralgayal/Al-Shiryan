@@ -7,6 +7,7 @@ import { api, ApiError } from '../../../shared/lib/api';
 import { useAuth } from '../../../shared/lib/useAuth';
 import { ENCOUNTER_EDIT_WINDOW_MS, ageFromDateOfBirth } from '@aorta-iq/shared';
 import { QrLanguageGenerate, type QrLang } from '../../../shared/components/QrLanguageGenerate';
+import { PrescriptionShareQr } from '../../../shared/components/PrescriptionPrint';
 
 type Row = Record<string, unknown>;
 
@@ -41,14 +42,19 @@ type Prescription = {
   signed?: boolean;
   /** The viewing doctor wrote this prescription and nothing is dispensed yet. Set by the server. */
   canDelete?: boolean;
+  /** The viewing doctor wrote this prescription: they may show its QR code. Set by the server. */
+  canShare?: boolean;
   items: {
     drugName: string | null;
+    /** Quantity prescribed. */
     amount: number;
     status: string;
+    quantityDispensed: number;
+    quantityRemaining: number;
     dispensedByName?: string | null;
     dispensedByPharmacistId?: string | null;
     dispensedByPharmacy?: string | null;
-    dispenses?: { pharmacistName: string | null; pharmacistLicenseId: string | null; pharmacyName: string | null; ts: string }[];
+    dispenses?: { quantity: number; pharmacistName: string | null; pharmacistLicenseId: string | null; pharmacyName: string | null; ts: string }[];
   }[];
 };
 
@@ -77,8 +83,8 @@ const ENCOUNTER_FIELDS: FieldSpec[] = [
   { name: 'followUp', label: 'followUp', multiline: true, wide: true },
 ];
 
-const ALLERGY_FIELDS: FieldSpec[] = [
-  { name: 'type', label: 'allergyType', type: 'select', options: ['drug', 'other'], required: true },
+export const ALLERGY_FIELDS: FieldSpec[] = [
+  { name: 'type', label: 'allergyType', type: 'checkboxes', options: ['drug', 'other'], required: true },
   { name: 'substance', label: 'substance', required: true },
   { name: 'reaction', label: 'reaction', multiline: true, wide: true },
   { name: 'severity', label: 'severity', type: 'select', options: ['mild', 'moderate', 'severe'] },
@@ -240,7 +246,7 @@ export default function PatientDetail() {
 
           <Panel title={t('ehrTab_allergies')}>
             {canWrite && <AddEntryDisclosure fields={ALLERGY_FIELDS} pending={patch.isPending} onAdd={(v) => addTo('allergies', v)} />}
-            <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, a.type, a.reaction, a.severity]} lockReason={(a) => entryLockReason(a)} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
+            <EditableItems canEdit={canWrite} items={p.allergies ?? []} fields={ALLERGY_FIELDS} empty={t('noEntries')} render={(a) => [a.substance, allergyKinds(a.type).map((k) => t(`opt_${k}`)).join(' + '), a.reaction, a.severity]} lockReason={(a) => entryLockReason(a)} pending={patch.isPending} onSave={(i, v) => updateAt('allergies', i, v)} />
           </Panel>
 
           <Panel title={t('currentMedications')}>
@@ -447,6 +453,8 @@ function PrescriptionHistory({
   // Delete is a two-step action on each card. The server allows it only for the prescribing doctor,
   // and only before anything is dispensed; `canDelete` mirrors the first rule so the button only appears when it can work.
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  // The prescription whose QR code is open (one at a time).
+  const [qrId, setQrId] = useState<string | null>(null);
   const deleteRx = useMutation({
     mutationFn: (rxId: string) => api.del(`/api/prescriptions/${rxId}`),
     onSuccess: () => {
@@ -475,6 +483,7 @@ function PrescriptionHistory({
       <ul className="space-y-3">
         {prescriptions.map((r) => {
           const given = r.items.filter((i) => i.status === 'given').length;
+          const qrOpen = qrId === r.id;
           return (
             <li key={r.id} className={`rounded-lg border border-slate-200 p-4 ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -504,9 +513,12 @@ function PrescriptionHistory({
                   <li key={idx} className="py-2 text-slate-700">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-slate-900">{i.drugName ?? '—'}</span>
-                      <span className="text-slate-500">{t('amount')} {i.amount}</span>
+                      <span className="text-slate-500">
+                        {t('rxQtyPrescribed')} <bdi dir="ltr">{i.amount}</bdi> · {t('rxQtyDispensed')} <bdi dir="ltr">{i.quantityDispensed}</bdi> · {t('rxQtyRemaining')}{' '}
+                        <bdi dir="ltr">{i.quantityRemaining}</bdi>
+                      </span>
                       <span className={`text-xs ${i.status === 'given' ? 'font-medium text-brand-700' : 'text-slate-400'}`}>
-                        {i.status === 'given' ? t('rxItemGiven') : t('rxItemPending')}
+                        {i.status === 'given' ? t('rxItemGiven') : i.quantityDispensed > 0 ? t('rxItemPartly') : t('rxItemPending')}
                       </span>
                     </div>
                     {i.dispenses && i.dispenses.length > 0 && (
@@ -514,6 +526,7 @@ function PrescriptionHistory({
                         {i.dispenses.map((d, di) => (
                           <li key={di}>
                             {[
+                              `${t('dispensedQty')}: ${d.quantity}`,
                               d.pharmacistName && `${t('dispensedBy')}: ${d.pharmacistName}`,
                               d.pharmacyName && `${t('pharmacyName')}: ${d.pharmacyName}`,
                             ]
@@ -526,6 +539,20 @@ function PrescriptionHistory({
                   </li>
                 ))}
               </ul>
+
+              {canWrite && r.canShare && r.status !== 'cancelled' && (
+                <div className="mt-3 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    aria-expanded={qrOpen}
+                    onClick={() => setQrId(qrOpen ? null : r.id)}
+                    className="rounded border px-3 py-1 text-sm hover:bg-slate-50"
+                  >
+                    {qrOpen ? t('rxHideQr') : t('rxShowQr')}
+                  </button>
+                  {qrOpen && <PrescriptionShareQr id={r.id} />}
+                </div>
+              )}
 
               {canWrite && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
@@ -1075,10 +1102,17 @@ function Items({ items, render, empty }: { items: Row[]; render: (r: Row) => unk
   );
 }
 
+/** Allergy kinds stored on an entry: a list (one or both), or a single string saved by older versions. */
+function allergyKinds(v: unknown): string[] {
+  if (Array.isArray(v)) return v.map(String);
+  return typeof v === 'string' && v ? [v] : [];
+}
+
 type FieldSpec = {
   name: string;
   label: string;
-  type?: 'text' | 'date' | 'number' | 'select';
+  /** 'checkboxes': pick one or more options; the value is a list. */
+  type?: 'text' | 'date' | 'number' | 'select' | 'checkboxes';
   options?: string[];
   required?: boolean;
   wide?: boolean;
@@ -1087,7 +1121,7 @@ type FieldSpec = {
 };
 
 /** Generic "add one entry" form. Empty optional fields are dropped so the schema defaults apply. */
-function AddEntry({
+export function AddEntry({
   fields,
   onAdd,
   pending,
@@ -1109,18 +1143,34 @@ function AddEntry({
   const defaults = Object.fromEntries(
     fields.map((f) => {
       const raw = initial?.[f.name];
+      if (f.type === 'checkboxes') return [f.name, allergyKinds(raw)];
       // Date inputs need YYYY-MM-DD; stored dates may be full ISO timestamps.
       const text = raw === undefined || raw === null ? '' : String(raw);
       return [f.name, f.type === 'date' ? text.slice(0, 10) : text];
     }),
   );
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<Record<string, string>>({ defaultValues: defaults });
+  const { register, handleSubmit, reset, formState: { errors } } = useForm<Record<string, string | string[]>>({ defaultValues: defaults });
+  // Checkbox groups: the form library cannot flag an empty group, so the required check is kept here.
+  const [emptyGroup, setEmptyGroup] = useState<string | null>(null);
   return (
     <form
       className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
       onSubmit={handleSubmit((v) => {
+        const missing = fields.find((f) => {
+          const value = v[f.name];
+          return f.type === 'checkboxes' && f.required && (!Array.isArray(value) || value.length === 0);
+        });
+        if (missing) {
+          setEmptyGroup(missing.name);
+          return;
+        }
+        setEmptyGroup(null);
         const entry: Row = {};
         for (const [k, x] of Object.entries(v)) {
+          if (Array.isArray(x)) {
+            if (x.length > 0) entry[k] = x;
+            continue;
+          }
           if (x === '' || x === undefined) continue;
           entry[k] = numeric.includes(k) ? Number(x) : x;
         }
@@ -1134,7 +1184,20 @@ function AddEntry({
             {t(f.label)}
             {f.required && ' *'}
           </label>
-          {f.type === 'select' ? (
+          {f.type === 'checkboxes' ? (
+            <fieldset className="mt-1 flex flex-wrap gap-x-5 gap-y-2" aria-describedby={f.name === 'type' ? `add-${f.name}-hint` : undefined}>
+              <legend className="sr-only">{t(f.label)}</legend>
+              {f.options?.map((o) => (
+                <label key={o} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" value={o} {...register(f.name)} className="h-4 w-4 rounded border-slate-300" />
+                  {t(`opt_${o}`)}
+                </label>
+              ))}
+              {f.name === 'type' && (
+                <p id={`add-${f.name}-hint`} className="w-full text-xs text-slate-500">{t('allergyTypeHint')}</p>
+              )}
+            </fieldset>
+          ) : f.type === 'select' ? (
             <select id={`add-${f.name}`} {...register(f.name, { required: !!f.required })} className="mt-1 w-full rounded border px-2 py-1.5">
               <option value="">—</option>
               {f.options?.map((o) => (
@@ -1158,6 +1221,7 @@ function AddEntry({
             />
           )}
           {errors[f.name] && <p className="text-xs text-red-600">{t('requiredField')}</p>}
+          {emptyGroup === f.name && <p className="text-xs text-red-600">{t('requiredField')}</p>}
         </div>
       ))}
       <div className="sm:col-span-2">

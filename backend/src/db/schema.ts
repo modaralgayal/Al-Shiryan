@@ -159,7 +159,9 @@ export const prescriptionItems = pgTable('prescription_items', {
   // Legacy column, no longer written (dose is stated in instructions). Always ''.
   dose: text('dose').notNull().default(''),
   instructions: text('instructions'),
-  amount: integer('amount').notNull(),
+  amount: integer('amount').notNull(), // quantity prescribed
+  // Units dispensed so far. Remaining = amount - quantity_dispensed. status = 'given' only when nothing remains.
+  quantityDispensed: integer('quantity_dispensed').notNull().default(0),
   status: prescriptionItemStatusEnum('status').notNull().default('pending'),
   givenBy: uuid('given_by'),
   givenAt: timestamp('given_at', { withTimezone: true }),

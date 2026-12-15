@@ -112,8 +112,9 @@ describe('EHR entries: 24-hour window and visit author', () => {
   });
 
   it('keeps a legacy allergy editable', async () => {
-    h.row = rowWith({ allergies: [{ type: 'drug', substance: 'Penicillin' }] });
-    await updatePatient(PATIENT_ID, { allergies: [{ type: 'drug', substance: 'Penicillin', severity: 'severe' }] }, AUTHOR);
+    // Stored before allergy types became lists: a single string.
+    h.row = rowWith({ allergies: [{ type: 'drug', substance: 'Penicillin' } as any] });
+    await updatePatient(PATIENT_ID, { allergies: [{ type: ['drug'], substance: 'Penicillin', severity: 'severe' }] }, AUTHOR);
     expect(
       (h.written!.sections as Saved).allergies![0]!.severity,
     ).toBe('severe');
@@ -121,7 +122,7 @@ describe('EHR entries: 24-hour window and visit author', () => {
 
   it('applies the 24-hour window to allergies: refused after it closes', async () => {
     const recordedAt = new Date(Date.now() - 25 * HOUR).toISOString();
-    const allergy = { type: 'drug' as const, substance: 'Penicillin', recordedAt };
+    const allergy = { type: ['drug' as const], substance: 'Penicillin', recordedAt };
     h.row = rowWith({ allergies: [allergy] });
     await expect(
       updatePatient(PATIENT_ID, { allergies: [{ ...allergy, severity: 'severe' }] }, AUTHOR),
