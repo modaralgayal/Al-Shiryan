@@ -22,6 +22,7 @@ export function SiteFooter() {
             <img src="/brand/aorta-logo.png" alt="" className="h-10 w-10 rounded-full bg-white object-contain" />
             {t('brand')}
           </Link>
+          <p className="mt-4 text-sm leading-relaxed text-slate-600">{t('footerWhoBody')}</p>
         </div>
 
         <div>

@@ -221,7 +221,7 @@ const resources = {
       message_too_short: 'Please write a message of at least 10 characters.',
       footerWhoTitle: 'Who we are',
       footerWhoBody:
-        'AORTAIQ builds trusted digital tools for doctors, pharmacists and the public. (Placeholder copy: final text to be provided by the client.)',
+        'Aorta was established in 2024 as the first Iraqi company to introduce electronic services as a registered business activity at the Baghdad Chamber of Commerce, with an ambitious vision to deliver innovative technological solutions in accordance with the latest international standards and meet the evolving needs of Iraq’s healthcare sector.',
       footerPartners: 'Partners',
       footerContact: 'Contact',
       footerPrivacy: 'Privacy statement',
@@ -696,7 +696,7 @@ const resources = {
       message_too_short: 'يرجى كتابة رسالة من 10 أحرف على الأقل.',
       footerWhoTitle: 'من نحن',
       footerWhoBody:
-        'تبني AORTAIQ أدوات رقمية موثوقة للأطباء والصيادلة والجمهور. (نص تجريبي: سيُقدَّم المحتوى النهائي من قِبل العميل.)',
+        'تأسست شركة أورتا في عام 2024 لتكون أول شركة عراقية تُدرج الخدمات الإلكترونية كنشاط تجاري مسجّل لدى غرفة تجارة بغداد، برؤية طموحة لتقديم حلول تقنية مبتكرة وفق أحدث المعايير الدولية، وتلبية الاحتياجات المتطورة لقطاع الرعاية الصحية في العراق.',
       footerPartners: 'الشركاء',
       footerContact: 'تواصل معنا',
       footerPrivacy: 'بيان الخصوصية',
