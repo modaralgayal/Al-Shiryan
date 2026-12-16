@@ -2,19 +2,27 @@ import { z } from 'zod';
 import { genderSchema } from './enums';
 
 // ---------------------------------------------------------------------------
-// Patient ID Number (system-generated, the ONLY patient identifier).
-// "IQ-" + 12 characters from an unambiguous alphabet (no 0/O, 1/I/L).
-// 31^12 ≈ 7.9e17 combinations: long and random enough to avoid overlaps.
-// Older records use the "PT-" prefix. They stay valid; only new IDs use "IQ-".
+// Patient ID Number (system-generated, the ONLY patient identifier), e.g. IQ-EREG-163:
+// "IQ-" + 4 random letters + "-" + 3 random digits.
+// Letters and digits are drawn from unambiguous sets (no I/L/O, no 0/1) so IDs can be read
+// aloud or typed reliably. 23^4 * 8^3 ≈ 1.4e8 combinations; the backend checks for duplicates.
+// Older records use "IQ-" + 12 characters or "PT-" + 12 characters. They stay valid.
 // ---------------------------------------------------------------------------
 export const PATIENT_CODE_PREFIX = 'IQ-';
 export const LEGACY_PATIENT_CODE_PREFIX = 'PT-';
-export const PATIENT_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-export const PATIENT_CODE_BODY_LENGTH = 12;
+export const PATIENT_CODE_LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+export const PATIENT_CODE_DIGITS = '23456789';
+export const PATIENT_CODE_LETTER_COUNT = 4;
+export const PATIENT_CODE_DIGIT_COUNT = 3;
+/** Legacy alphabet (12 characters, mixed letters and digits) used by earlier IDs. */
+const LEGACY_PATIENT_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 export const patientCodeSchema = z
   .string()
   .regex(
-    new RegExp(`^(IQ|PT)-[${PATIENT_CODE_ALPHABET}]{${PATIENT_CODE_BODY_LENGTH}}$`),
+    new RegExp(
+      `^(?:IQ-[${PATIENT_CODE_LETTERS}]{${PATIENT_CODE_LETTER_COUNT}}-[${PATIENT_CODE_DIGITS}]{${PATIENT_CODE_DIGIT_COUNT}}` +
+        `|(?:IQ|PT)-[${LEGACY_PATIENT_CODE_ALPHABET}]{12})$`,
+    ),
     'invalid_patient_id',
   );
 

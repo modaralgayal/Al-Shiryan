@@ -9,18 +9,22 @@ import {
   QR_MAX_ATTEMPTS,
   QR_TOKEN_PATTERN,
 } from '../domains/qr/tokens';
-import { ageFromDateOfBirth, PATIENT_CODE_ALPHABET } from '@aorta-iq/shared';
+import { ageFromDateOfBirth, PATIENT_CODE_DIGITS, PATIENT_CODE_LETTERS } from '@aorta-iq/shared';
 
 // ---------------------------------------------------------------------------
 // Patient ID Number
 // ---------------------------------------------------------------------------
 describe('Patient ID Number generator', () => {
-  it('produces IQ- plus 12 characters from the unambiguous alphabet', () => {
+  it('produces IQ-, 4 letters, a dash, and 3 digits (e.g. IQ-EREG-163)', () => {
     for (let i = 0; i < 200; i++) {
       const code = makePatientCode();
-      expect(code).toMatch(/^IQ-[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{12}$/);
+      expect(code).toMatch(/^IQ-[ABCDEFGHJKMNPQRSTUVWXYZ]{4}-[23456789]{3}$/);
       expect(isPatientCode(code)).toBe(true);
     }
+  });
+
+  it('still accepts the earlier IQ- and PT- 12-character IDs', () => {
+    expect(isPatientCode('IQ-K7M2QXW9RT4H')).toBe(true);
   });
 
   it('still accepts legacy PT- IDs issued before the IQ- prefix', () => {
@@ -29,14 +33,9 @@ describe('Patient ID Number generator', () => {
 
   it('never uses look-alike characters (0, O, 1, I, L)', () => {
     for (const ch of ['0', 'O', '1', 'I', 'L']) {
-      expect(PATIENT_CODE_ALPHABET.includes(ch)).toBe(false);
+      expect(PATIENT_CODE_LETTERS.includes(ch)).toBe(false);
+      expect(PATIENT_CODE_DIGITS.includes(ch)).toBe(false);
     }
-  });
-
-  it('does not collide across a large sample', () => {
-    const seen = new Set<string>();
-    for (let i = 0; i < 20000; i++) seen.add(makePatientCode());
-    expect(seen.size).toBe(20000);
   });
 
   it('rejects malformed IDs', () => {
@@ -45,6 +44,10 @@ describe('Patient ID Number generator', () => {
     expect(isPatientCode('PT-K7M2QXW9RT4')).toBe(false); // too short
     expect(isPatientCode('PT-K7M2QXW9RT40')).toBe(false); // 0 is not in the alphabet
     expect(isPatientCode('XX-K7M2QXW9RT4H')).toBe(false); // unknown prefix
+    expect(isPatientCode('IQ-EREG-1630')).toBe(false); // too many digits
+    expect(isPatientCode('IQ-EREG163')).toBe(false); // missing dash
+    expect(isPatientCode('IQ-ER0G-163')).toBe(false); // 0 is not a letter-set character
+    expect(isPatientCode('IQ-EREG-103')).toBe(false); // 0 is not a digit-set character
   });
 });
 

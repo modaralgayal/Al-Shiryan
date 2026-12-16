@@ -1,6 +1,6 @@
 import { conflict } from '../../core/errors';
 import { db } from '../../db/client';
-import { patients, type PatientSections } from '../../db/schema';
+import { patients, prescriptions, type PatientSections } from '../../db/schema';
 import { eq, ilike, or, and, isNull, desc } from 'drizzle-orm';
 import { audit } from '../../services/auditLog';
 import {
@@ -12,6 +12,9 @@ import {
   type Patient,
 } from '@aorta-iq/shared';
 import { makePatientCode } from './codes';
+
+/** Safety stop for the duplicate loop. With ~1.4e8 IDs, hitting this means something is wrong. */
+const MAX_PATIENT_CODE_ATTEMPTS = 1000;
 
 type PatientRow = typeof patients.$inferSelect;
 
@@ -69,14 +72,22 @@ function toPatientSummary(row: Pick<PatientRow, 'id' | 'patientId' | 'name' | 'g
   };
 }
 
-/** Assigns a Patient ID Number that is not already in use (retries on collision). */
-async function assignPatientCode(): Promise<string> {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const code = makePatientCode();
-    const [taken] = await db.select({ id: patients.id }).from(patients).where(eq(patients.patientId, code)).limit(1);
-    if (!taken) return code;
+/**
+ * Assigns a Patient ID Number that is not already in use. Generates a candidate, checks the
+ * database, and keeps generating until it finds one that is free.
+ */
+export async function assignPatientCode(): Promise<string> {
+  let code = makePatientCode();
+  let attempts = 1;
+  let [taken] = await db.select({ id: patients.id }).from(patients).where(eq(patients.patientId, code)).limit(1);
+  while (taken) {
+    if (++attempts > MAX_PATIENT_CODE_ATTEMPTS) {
+      throw Object.assign(new Error('patient_code_exhausted'), { statusCode: 500 });
+    }
+    code = makePatientCode();
+    [taken] = await db.select({ id: patients.id }).from(patients).where(eq(patients.patientId, code)).limit(1);
   }
-  throw Object.assign(new Error('patient_code_exhausted'), { statusCode: 500 });
+  return code;
 }
 
 export async function createPatient(input: PatientCreate, createdBy: string): Promise<Patient> {
@@ -303,4 +314,23 @@ export async function updatePatient(id: string, input: PatientUpdate, actorId: s
   if (!row) throw Object.assign(new Error('update_failed'), { statusCode: 500 });
   await audit(actorId, 'patient_update', 'patients', id, { patientId: row.patientId });
   return toPatientView(row);
+}
+
+/**
+ * Admin cleanup: soft-deletes one patient and the prescriptions issued to them. Nothing is
+ * physically removed. Deleted patients disappear from every list and from the EHR.
+ */
+export async function deletePatient(id: string, actorId: string): Promise<'deleted' | 'not_found'> {
+  const row = await getPatientRow(id);
+  if (!row) return 'not_found';
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx
+      .update(prescriptions)
+      .set({ deletedAt: now })
+      .where(and(eq(prescriptions.patientId, id), isNull(prescriptions.deletedAt)));
+    await tx.update(patients).set({ deletedAt: now }).where(eq(patients.id, id));
+  });
+  await audit(actorId, 'patient_delete', 'patients', id, { patientId: row.patientId });
+  return 'deleted';
 }

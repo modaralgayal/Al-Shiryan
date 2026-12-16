@@ -4,7 +4,7 @@ import { authenticate } from '../../middleware/authenticate';
 import { requireRole } from '../../auth/rbac';
 import { validateBody, validateQuery } from '../../middleware/validate';
 import { patientCreateSchema, patientUpdateSchema, patientListQuerySchema } from '@aorta-iq/shared';
-import { createPatient, listPatients, getPatientRow, updatePatient, toPatientView } from './service';
+import { createPatient, listPatients, getPatientRow, updatePatient, toPatientView, deletePatient } from './service';
 import { loadPatientPrescriptions } from './timeline';
 import { buildLabTrends } from './labs';
 import { audit } from '../../services/auditLog';
@@ -49,6 +49,13 @@ patientsRouter.get('/:id/lab-trends', asyncRoute(async (req, res) => {
   const patient = toPatientView(row);
   await audit(req.user!.id, 'ehr_lab_trends_view', 'patients', row.id, { patientId: row.patientId });
   res.json({ series: buildLabTrends(patient.labTests) });
+}));
+
+// Admin cleanup (soft delete). Admins are otherwise read-only on the EHR.
+patientsRouter.delete('/:id', requireRole('admin'), asyncRoute(async (req, res) => {
+  const result = await deletePatient(req.params.id!, req.user!.id);
+  if (result === 'not_found') return res.status(404).json({ error: 'not_found' });
+  res.status(204).end();
 }));
 
 patientsRouter.patch('/:id', requireRole('doctor'), validateBody(patientUpdateSchema), asyncRoute(async (req, res) => {

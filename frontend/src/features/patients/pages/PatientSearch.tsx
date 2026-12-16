@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import type { Prescription, Drug } from '@aorta-iq/shared';
@@ -24,6 +24,7 @@ export default function PatientSearch() {
   const [selected, setSelected] = useState<PatientOption | null>(null);
   // Accordion: only one prescription expanded at a time.
   const [openRxId, setOpenRxId] = useState<string | null>(null);
+  const qc = useQueryClient();
 
   // Load the full patient list once; filter client-side as the doctor types.
   const all = useQuery({
@@ -42,6 +43,14 @@ export default function PatientSearch() {
     queryFn: () => api.get<{ drugs: Drug[] }>('/api/drugs?q='),
   });
   const drugName = (id: string) => drugs.data?.drugs.find((d) => d.id === id)?.name ?? id;
+
+  const removeOne = useMutation({
+    mutationFn: (patientId: string) => api.del(`/api/patients/${patientId}`),
+    onSuccess: (_d, patientId) => {
+      if (selected?.id === patientId) setSelected(null);
+      qc.invalidateQueries({ queryKey: ['all-patients'] });
+    },
+  });
 
   const term = q.trim().toLowerCase();
   const filtered = (all.data?.patients ?? []).filter(
@@ -68,21 +77,35 @@ export default function PatientSearch() {
           : filtered
         ).map((p) => (
           <Fragment key={p.id}>
-            <button
-              onClick={() => {
-                setSelected(p);
-                setOpenRxId(null);
-              }}
-              className={`flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left shadow-sm transition hover:border-brand-200 hover:bg-brand-50 ${
-                selected?.id === p.id ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'
-              }`}
-            >
-              <span>
-                <span className="font-medium">{p.name}</span>{' '}
-                <span className="text-sm text-slate-500">({p.patientId})</span>
-              </span>
-              <span className="text-sm text-slate-400">{t('selectPatient')} →</span>
-            </button>
+            <div className="flex items-stretch gap-2">
+              <button
+                onClick={() => {
+                  setSelected(p);
+                  setOpenRxId(null);
+                }}
+                className={`flex min-w-0 flex-1 items-center justify-between rounded-lg border px-4 py-3 text-left shadow-sm transition hover:border-brand-200 hover:bg-brand-50 ${
+                  selected?.id === p.id ? 'border-brand-600 bg-brand-50' : 'border-slate-200 bg-white'
+                }`}
+              >
+                <span>
+                  <span className="font-medium">{p.name}</span>{' '}
+                  <span className="text-sm text-slate-500">({p.patientId})</span>
+                </span>
+                <span className="text-sm text-slate-400">{t('selectPatient')} →</span>
+              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  disabled={removeOne.isPending}
+                  onClick={() => {
+                    if (window.confirm(t('deletePatientConfirm'))) removeOne.mutate(p.id);
+                  }}
+                  className="shrink-0 rounded-lg border border-red-200 bg-white px-4 text-sm font-medium text-red-700 shadow-sm hover:bg-red-50 disabled:opacity-50"
+                >
+                  {t('deletePatient')}
+                </button>
+              )}
+            </div>
 
             {/* The selected patient's prescriptions open directly under their own row. */}
             {selected?.id === p.id && (

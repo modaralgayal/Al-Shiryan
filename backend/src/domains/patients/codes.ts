@@ -1,22 +1,26 @@
 import { randomInt } from 'node:crypto';
 import {
-  PATIENT_CODE_ALPHABET,
-  PATIENT_CODE_BODY_LENGTH,
+  PATIENT_CODE_DIGIT_COUNT,
+  PATIENT_CODE_DIGITS,
+  PATIENT_CODE_LETTER_COUNT,
+  PATIENT_CODE_LETTERS,
   PATIENT_CODE_PREFIX,
   patientCodeSchema,
 } from '@aorta-iq/shared';
 
+function randomFrom(chars: string, count: number): string {
+  let out = '';
+  for (let i = 0; i < count; i++) out += chars[randomInt(chars.length)];
+  return out;
+}
+
 /**
- * Generates a Patient ID Number, e.g. `PT-K7M2QXW9RT4H`.
- * Uses a CSPRNG (crypto.randomInt, uniform over the alphabet). The alphabet excludes
- * look-alike characters (0/O, 1/I/L) so IDs can be read aloud or typed reliably.
+ * Generates a Patient ID Number, e.g. `IQ-EREG-163`: prefix, 4 random letters, dash, 3 random digits.
+ * Uses a CSPRNG (crypto.randomInt, uniform over each character set).
+ * Uniqueness is NOT checked here; the caller checks the database (see assignPatientCode).
  */
 export function makePatientCode(): string {
-  let body = '';
-  for (let i = 0; i < PATIENT_CODE_BODY_LENGTH; i++) {
-    body += PATIENT_CODE_ALPHABET[randomInt(PATIENT_CODE_ALPHABET.length)];
-  }
-  return `${PATIENT_CODE_PREFIX}${body}`;
+  return `${PATIENT_CODE_PREFIX}${randomFrom(PATIENT_CODE_LETTERS, PATIENT_CODE_LETTER_COUNT)}-${randomFrom(PATIENT_CODE_DIGITS, PATIENT_CODE_DIGIT_COUNT)}`;
 }
 
 /** True when the value is a well-formed Patient ID Number (case-sensitive). */
